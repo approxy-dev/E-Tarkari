@@ -84,6 +84,8 @@ export const ANONYMISATION_BLOCKERS = [
   'open_customer_orders',
   'open_store_orders',
   'active_delivery',
+  'reserved_package',
+  'rider_online',
   'unpaid_earnings',
   'open_payout',
   'cod_outstanding',
@@ -100,6 +102,15 @@ export interface AnonymisationFacts {
   openCustomerOrders: number;
   openStoreOrders: number;
   activeDeliveries: number;
+  /** Live (unexpired) package reservations held by the rider. */
+  reservedPackages: number;
+  /**
+   * The rider is `online` or `busy` — working, or available for
+   * work. A working rider cannot be deleted (admin-mediated or
+   * otherwise); the reversible tool is suspend, which forces the
+   * rider offline. Offline (or no rider profile) never blocks.
+   */
+  riderOnline: boolean;
   /** Rider earnings still `pending`/`approved` (not yet paid out). */
   unpaidEarnings: number;
   /** Rider payouts `requested`/`processing`. */
@@ -126,7 +137,7 @@ function nonZeroAmount(value: string): boolean {
 /**
  * Judges the facts into the blocker list. Every blocker is
  * reported at once — an admin clearing them one refusal at a
- * time would take eleven round trips to learn what one answer
+ * time would take a round trip per blocker to learn what one answer
  * can say. Counts decide, not amounts, wherever a row's mere
  * existence is an open judgement (an unpaid earning of 0.00 is
  * still an earning nobody has settled).
@@ -136,6 +147,8 @@ export function judgeAnonymisationBlockers(facts: AnonymisationFacts): Anonymisa
     open_customer_orders: facts.openCustomerOrders > 0,
     open_store_orders: facts.openStoreOrders > 0,
     active_delivery: facts.activeDeliveries > 0,
+    reserved_package: facts.reservedPackages > 0,
+    rider_online: facts.riderOnline,
     unpaid_earnings: facts.unpaidEarnings > 0,
     open_payout: facts.openPayouts > 0,
     cod_outstanding: nonZeroAmount(facts.codOutstanding),
@@ -146,4 +159,24 @@ export function judgeAnonymisationBlockers(facts: AnonymisationFacts): Anonymisa
     pending_payment: facts.pendingPayments > 0,
   };
   return ANONYMISATION_BLOCKERS.filter((blocker) => present[blocker]);
+}
+
+/**
+ * The blockers that stop even STAGE 1 of rider deletion
+ * (temporary delete / approving a deletion request): the rider
+ * is working. Remaining COD, unpaid earnings and an open payout
+ * deliberately do NOT block temporary delete — they block only
+ * permanent delete, from the Temporary Deleted section.
+ */
+export const WORKING_BLOCKERS = [
+  'active_delivery',
+  'reserved_package',
+  'rider_online',
+] as const satisfies readonly AnonymisationBlocker[];
+
+/** Judges only the working blockers, for temporary delete. */
+export function judgeWorkingBlockers(facts: AnonymisationFacts): AnonymisationBlocker[] {
+  return judgeAnonymisationBlockers(facts).filter((blocker) =>
+    (WORKING_BLOCKERS as readonly string[]).includes(blocker),
+  );
 }

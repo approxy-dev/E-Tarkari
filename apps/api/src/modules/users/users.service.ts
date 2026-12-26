@@ -12,14 +12,23 @@ import { AUDIT_ACTIONS, AuditService } from '../../common/audit/audit.service.js
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator.js';
 import { AppError, Errors } from '../../common/errors/app-error.js';
 import { DbService } from '../../db/db.service.js';
-import type { ProfileResponse, UpdateProfileBody } from '../../openapi/schemas/users.schema.js';
-import { UsersRepository, type UserRow } from './users.repository.js';
+import type {
+  CreateRiderDeletionRequestBody,
+  ProfileResponse,
+  RiderDeletionRequest,
+  RiderDeletionRequestCreated,
+  RiderDeletionRequestState,
+  RiderDeletionRequestStatus,
+  UpdateProfileBody,
+} from '../../openapi/schemas/users.schema.js';
+import { UsersRepository, type RiderDeletionRequestRow, type UserRow } from './users.repository.js';
 
 /**
  * The caller's own profile and account deletion (T2.15).
  *
  * Authorization is the global guard chain's (`@AnyRole` for the profile,
- * `@Roles('customer', 'rider')` for deletion); the checks repeated here are defence
+ * `@Roles('customer')` for deletion, `@Roles('rider')` for deletion
+ * requests); the checks repeated here are defence
  * in depth for internal callers, in the same spirit as the console-role
  * checks `ConsoleAuthService` keeps. Everything is scoped by the caller's
  * id from the verified token — no method here accepts a target user id, so
@@ -90,98 +99,76 @@ export class UsersService {
   }
 
   /**
-   * `DELETE /me` — account deletion, customer and rider self-service.
-   * Owners, staff and admins still go through admin anonymisation
-   * (ADR 0023): a store's settlement state is not the owner's alone
-   * to erase.
+   * `DELETE /me` — account deletion, CUSTOMER self-service only.
+   * A rider cannot self-delete: they ask via
+   * `POST /me/deletion-request` and only an admin may approve
+   * (and only once no work/money is open — COD, online/busy,
+   * active delivery, reserved package, unpaid earnings, open
+   * payout). Owners, staff and admins likewise go through admin
+   * anonymisation (ADR 0023): a store's settlement state is not
+   * the owner's alone to erase.
    *
-   * One transaction, in this order: lock the user row (serialising against
-   * address mutations, profile patches and a second delete), refuse while
-   * work or money is still open, anonymise the user, scrub addresses,
-   * delete device tokens, notifications and favourites, revoke every
-   * session, and write the
-   * `user.delete_account` audit row carrying the counts. For a customer
-   * the refusals are a non-terminal order, then money in motion (pending
-   * refund / open return, T11.09). For a rider they are the admin
-   * anonymisation rider facts — active delivery, live package
-   * reservation, unpaid earnings, open payout, COD outstanding — all
-   * named at once, and the scrub additionally expires KYC and destroys
-   * the rider identity/documents exactly as admin anonymisation does.
-   * Order history is
-   * deliberately untouched — it is accounting record, and its delivery
-   * snapshot stands on its own. The partial unique indexes then let the
-   * same phone (and email) register a fresh account.
+   * One transaction, in this order: lock the user row (serialising
+   * against address mutations, profile patches and a second
+   * delete), refuse while work or money is still open, anonymise
+   * the user, scrub addresses, delete device tokens, notifications
+   * and favourites, revoke every session, and write the
+   * `user.delete_account` audit row carrying the counts. The
+   * refusals are a non-terminal order, then money in motion
+   * (pending refund / open return, T11.09). Order history is
+   * deliberately untouched — it is accounting record, and its
+   * delivery snapshot stands on its own. The partial unique
+   * indexes then let the same phone (and email) register a fresh
+   * account.
    *
-   * The deny-list is written **after** commit, per revoked family, before
-   * answering: the cache is not transactional, so writing it inside could
-   * deny a user whose deletion rolled back, and the response must not
-   * return while the caller's access token still works.
+   * The deny-list is written **after** commit, per revoked family,
+   * before answering: the cache is not transactional, so writing
+   * it inside could deny a user whose deletion rolled back, and
+   * the response must not return while the caller's access token
+   * still works.
    *
-   * One residual race is not closable from this side: the order-insert
-   * trigger refuses a deleted customer, but it reads the row without a
-   * lock, so an insert that reads "active" just before this transaction
-   * commits can still land against the deleted account once its foreign
-   * key check unblocks. Order placement (Phase 3) must lock the customer
-   * row and check its status in the placement transaction; noted in
+   * One residual race is not closable from this side: the
+   * order-insert trigger refuses a deleted customer, but it reads
+   * the row without a lock, so an insert that reads "active" just
+   * before this transaction commits can still land against the
+   * deleted account once its foreign key check unblocks. Order
+   * placement (Phase 3) must lock the customer row and check its
+   * status in the placement transaction; noted in
    * phase2-notes §20.
    */
   async deleteAccount(caller: AuthenticatedUser, context: { ip?: string | null }): Promise<void> {
-    if (caller.role !== 'customer' && caller.role !== 'rider') throw Errors.forbidden();
+    // Defence in depth behind `@Roles('customer')`: a rider (or
+    // owner/staff/admin) reaching here is refused before any
+    // database work — riders request deletion, admins decide.
+    if (caller.role !== 'customer') throw Errors.forbidden();
 
     const familyIds = await this.db.withTx(caller.id, async (client) => {
       const current = await this.repo.lockLiveById(client, caller.id);
       if (current === null) throw Errors.unauthorized();
-      // The locked row, not the token, decides the branch: a token
-      // minted before a role change must not pick the wrong scrub.
-      if (current.role !== 'customer' && current.role !== 'rider') throw Errors.forbidden();
+      // The locked row, not the token, decides: a token minted
+      // before a role change must not delete a rider account.
+      if (current.role !== 'customer') throw Errors.forbidden();
 
-      let riderScrub: Awaited<ReturnType<UsersRepository['scrubRiderForDeletion']>> | null = null;
-      if (current.role === 'rider') {
-        // Work first, then money owed to the rider, then cash the
-        // rider owes — every blocker named at once, the admin
-        // anonymisation refusal shape (ADR 0023).
-        const facts = await this.repo.riderDeletionBlockers(client, caller.id);
-        const blockers = [
-          ...(facts.activeDeliveries > 0 ? ['active_delivery'] : []),
-          ...(facts.reservedPackages > 0 ? ['reserved_package'] : []),
-          ...(facts.unpaidEarnings > 0 ? ['unpaid_earnings'] : []),
-          ...(facts.openPayouts > 0 ? ['open_payout'] : []),
-          ...(Number(facts.codOutstanding) !== 0 ? ['cod_outstanding'] : []),
-        ];
-        if (blockers.length > 0) {
-          throw new AppError('ACCOUNT_ANONYMISATION_BLOCKED', {
-            blockers: blockers.join(','),
-            fields: blockers.map((blocker) => ({
-              field: `blockers.${blocker}`,
-              rule: 'anonymisation_blocked',
-            })),
-          });
-        }
-        // Rider linkages first (the OTP scrub needs the phone
-        // being erased), then the shared composition below.
-        riderScrub = await this.repo.scrubRiderForDeletion(client, caller.id, current.phone);
-      } else {
-        if (await this.repo.hasActiveOrders(client, caller.id)) {
-          throw new AppError('ACCOUNT_HAS_ACTIVE_ORDERS');
-        }
-        // Money in motion on finished orders blocks too (T11.09): a
-        // pending refund or open return would otherwise land in a
-        // wallet nobody can sign into. Same refusal shape as the
-        // admin anonymisation path (ADR 0023), blockers named.
-        const money = await this.repo.deletionMoneyBlockers(client, caller.id);
-        const blockers = [
-          ...(money.pendingRefunds > 0 ? ['pending_refund'] : []),
-          ...(money.openReturns > 0 ? ['open_return'] : []),
-        ];
-        if (blockers.length > 0) {
-          throw new AppError('ACCOUNT_ANONYMISATION_BLOCKED', {
-            blockers: blockers.join(','),
-            fields: blockers.map((blocker) => ({
-              field: `blockers.${blocker}`,
-              rule: 'anonymisation_blocked',
-            })),
-          });
-        }
+      if (await this.repo.hasActiveOrders(client, caller.id)) {
+        throw new AppError('ACCOUNT_HAS_ACTIVE_ORDERS');
+      }
+      // Money in motion on finished orders blocks too (T11.09): a
+      // pending refund or open return would otherwise land in a
+      // wallet nobody can sign into. Same refusal shape as the
+      // admin anonymisation path (ADR 0023), blockers named.
+      const money = await this.repo.deletionMoneyBlockers(client, caller.id);
+      const blockers = [
+        ...(money.pendingRefunds > 0 ? ['pending_refund'] : []),
+        ...(money.openReturns > 0 ? ['open_return'] : []),
+      ];
+      if (blockers.length > 0) {
+        throw new AppError('ACCOUNT_ANONYMISATION_BLOCKED', {
+          blockers: blockers.join(','),
+          fields: blockers.map((blocker) => ({
+            field: `blockers.${blocker}`,
+            rule: 'anonymisation_blocked',
+          })),
+        });
       }
 
       const anonymised = await this.repo.anonymiseForDeletion(client, caller.id);
@@ -200,7 +187,6 @@ export class UsersService {
         entityId: caller.id,
         data: {
           role: current.role,
-          ...(riderScrub ?? {}),
           deletedAddresses,
           deletedDeviceTokens,
           deletedNotifications,
@@ -213,6 +199,80 @@ export class UsersService {
     });
 
     await this.sessions.denySessions(familyIds);
+  }
+
+  /**
+   * `POST /me/deletion-request` — a rider asks an admin to delete
+   * their account (0035). Idempotent: while a request is pending,
+   * asking again returns that same request (201 either way, so
+   * the client has one success shape) and writes nothing — no
+   * second row, no second audit entry, and the original reason
+   * stands. The user-row lock serialises concurrent asks; the
+   * partial unique index is the backstop.
+   */
+  async createDeletionRequest(
+    caller: AuthenticatedUser,
+    body: CreateRiderDeletionRequestBody,
+    context: { ip?: string | null },
+  ): Promise<RiderDeletionRequestCreated> {
+    if (caller.role !== 'rider') throw Errors.forbidden();
+    return this.db.withTx(caller.id, async (client) => {
+      const current = await this.repo.lockLiveById(client, caller.id);
+      if (current === null) throw Errors.unauthorized();
+      if (current.role !== 'rider') throw Errors.forbidden();
+
+      const existing = await this.repo.findPendingDeletionRequest(client, caller.id);
+      if (existing !== null) return toDeletionRequestCreated(existing);
+
+      const created = await this.repo.insertDeletionRequest(client, caller.id, body.reason ?? null);
+      await this.audit.record(client, {
+        actorUserId: caller.id,
+        action: AUDIT_ACTIONS.riderDeletionRequest,
+        entityType: 'rider_deletion_request',
+        entityId: created.id,
+        // The free-text reason stays out of the audit trail: it
+        // may carry exactly the personal data a later approval
+        // erases. The request row itself holds it for the admin.
+        data: { riderUserId: caller.id, hasReason: body.reason !== undefined },
+        ip: context.ip ?? null,
+      });
+      return toDeletionRequestCreated(created);
+    });
+  }
+
+  /** `GET /me/deletion-request` — the rider's latest request, or null. */
+  async getDeletionRequest(caller: AuthenticatedUser): Promise<RiderDeletionRequestState> {
+    if (caller.role !== 'rider') throw Errors.forbidden();
+    const latest = await this.repo.findLatestDeletionRequest(caller.id);
+    return { request: latest === null ? null : toDeletionRequest(latest) };
+  }
+
+  /**
+   * `DELETE /me/deletion-request` — withdraw the pending request.
+   * 404 when none is pending (never asked, or already decided):
+   * a double-cancel is a client bug worth seeing, not a silent
+   * success. The row stays as `cancelled` history.
+   */
+  async cancelDeletionRequest(
+    caller: AuthenticatedUser,
+    context: { ip?: string | null },
+  ): Promise<void> {
+    if (caller.role !== 'rider') throw Errors.forbidden();
+    await this.db.withTx(caller.id, async (client) => {
+      const current = await this.repo.lockLiveById(client, caller.id);
+      if (current === null) throw Errors.unauthorized();
+      if (current.role !== 'rider') throw Errors.forbidden();
+      const cancelled = await this.repo.cancelPendingDeletionRequest(client, caller.id);
+      if (cancelled === null) throw Errors.notFound('rider_deletion_request');
+      await this.audit.record(client, {
+        actorUserId: caller.id,
+        action: AUDIT_ACTIONS.riderDeletionRequestCancel,
+        entityType: 'rider_deletion_request',
+        entityId: cancelled.id,
+        data: { riderUserId: caller.id },
+        ip: context.ip ?? null,
+      });
+    });
   }
 }
 
@@ -246,5 +306,33 @@ export function toProfile(row: UserRow): ProfileResponse {
     preferredLanguage: row.preferred_language,
     status: row.status as AccountStatus,
     phoneVerified: row.phone_verified_at !== null,
+  };
+}
+
+/** Request row to the create/idempotent-repeat wire shape. */
+function toDeletionRequestCreated(row: RiderDeletionRequestRow): RiderDeletionRequestCreated {
+  return {
+    id: row.id,
+    status: 'pending',
+    reason: row.reason,
+    createdAt: row.created_at.toISOString(),
+  };
+}
+
+/** Request row to wire shape, field by field (the `toProfile` pattern). */
+export function toDeletionRequest(row: RiderDeletionRequestRow): RiderDeletionRequest {
+  const statuses: readonly string[] = ['pending', 'approved', 'rejected', 'cancelled'];
+  if (!statuses.includes(row.status)) {
+    throw Errors.internal(
+      `rider deletion request ${row.id} has status ${JSON.stringify(row.status)}`,
+    );
+  }
+  return {
+    id: row.id,
+    status: row.status as RiderDeletionRequestStatus,
+    reason: row.reason,
+    createdAt: row.created_at.toISOString(),
+    reviewedAt: row.reviewed_at?.toISOString() ?? null,
+    reviewReason: row.review_reason,
   };
 }

@@ -376,6 +376,18 @@ describe('RidersService (T6.01)', () => {
     expect(await codeOf(build({ existing: riderRow() }).service.goOnline(CUSTOMER, pin))).toBe(
       'FORBIDDEN',
     );
+    // Temporary-deleted (0035): cannot go online until restored,
+    // even KYC-approved with a pin.
+    expect(
+      await codeOf(
+        build({
+          existing: riderRow({
+            kyc_status: 'approved',
+            temporary_deleted_at: new Date('2026-12-26T02:00:00.000Z'),
+          }),
+        }).service.goOnline(RIDER_USER, pin),
+      ),
+    ).toBe('ACCOUNT_SUSPENDED');
     // Approved but no pin anywhere: LOCATION_REQUIRED with the bound.
     const noPin = build({ existing: riderRow({ kyc_status: 'approved' }) });
     await expect(noPin.service.goOnline(RIDER_USER, {})).rejects.toMatchObject({

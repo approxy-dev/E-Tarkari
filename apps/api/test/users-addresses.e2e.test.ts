@@ -29,9 +29,11 @@ import {
  *   - default switching and the 10-address limit under concurrency;
  *   - delete-account flow: tokens revoked, addresses scrubbed, device
  *     tokens gone, a delivered order untouched, same phone signs up again;
- *   - an active order blocks deletion; a rider self-deletes once no
- *     delivery/reservation/earning/payout/COD blocker is open, with
- *     KYC identity and documents scrubbed;
+ *   - an active order blocks deletion; a rider cannot self-delete
+ *     (403) — they request deletion, an admin approves into
+ *     temporary-deleted (login blocked, restorable), and permanent
+ *     delete from trash scrubs KYC identity and documents once
+ *     payout/COD blockers clear;
  *   - admin suspend makes the next request 401, reactivation lets a fresh
  *     login work, and admin/self/pending targets are refused.
  *
@@ -473,13 +475,15 @@ describeDb('users and addresses (e2e)', () => {
       .send({ isDefault: false });
     expect(unsetSole.status).toBe(422);
 
-    // A rider has no address book, but may delete their own account
-    // (no rider profile/KYC yet, so nothing blocks).
+    // A rider has no address book and cannot self-delete: only a
+    // deletion request an admin decides (0035).
     const rider = await signup('rider');
     const riderList = await http().get(`${BASE}/me/addresses`).set(bearer(rider.accessToken));
     expect(riderList.status).toBe(403);
     const riderDelete = await http().delete(`${BASE}/me`).set(bearer(rider.accessToken));
-    expect(riderDelete.status).toBe(204);
+    expect(riderDelete.status).toBe(403);
+    const stillThere = await http().get(`${BASE}/me`).set(bearer(rider.accessToken));
+    expect(stillThere.status).toBe(200);
   });
 
   it('keeps exactly one default under parallel make-default calls', async () => {
@@ -671,7 +675,8 @@ describeDb('users and addresses (e2e)', () => {
     expect(profile.body.status).toBe('active');
   });
 
-  it('rider self-delete: open payout blocks, then KYC/docs scrubbed and tokens revoked', async () => {
+  it('rider two-stage deletion: request, approve to trash, restore, permanent scrub', async () => {
+    const admin = await makeAdmin();
     const rider = await signup('rider');
     const suffix = randomUUID().slice(0, 8);
     const riderRow = await ownerPool.query<{ id: string }>(
@@ -701,29 +706,125 @@ describeDb('users and addresses (e2e)', () => {
       `INSERT INTO device_tokens (user_id, push_token, platform) VALUES ($1, $2, 'android')`,
       [rider.user.id, `push-${randomUUID()}`],
     );
+    // An approved earning + an open payout against it: money that
+    // blocks permanent delete, not approval/temporary delete.
+    const earningCustomerId = await insertUser(helper, { role: 'customer' });
+    createdUsers.push(earningCustomerId);
+    const earningOrderId = await insertOrder(earningCustomerId, 'pending');
+    const earning = await ownerPool.query<{ id: string }>(
+      `INSERT INTO rider_earnings (rider_id, order_id, base_fee, status)
+       VALUES ($1, $2, 200, 'approved') RETURNING id`,
+      [riderId, earningOrderId],
+    );
     const payout = await ownerPool.query<{ id: string }>(
       `INSERT INTO rider_payouts (rider_id, amount, method, status)
        VALUES ($1, 100, 'cash', 'requested') RETURNING id`,
       [riderId],
     );
 
-    const blocked = await http().delete(`${BASE}/me`).set(bearer(rider.accessToken));
-    expect(blocked.status).toBe(409);
-    expect(blocked.body.code).toBe('ACCOUNT_ANONYMISATION_BLOCKED');
-    expect(blocked.body.params.blockers).toBe('open_payout');
-    const stillThere = await http().get(`${BASE}/me`).set(bearer(rider.accessToken));
-    expect(stillThere.status).toBe(200);
+    // No self-delete, ever — even with nothing open the answer is 403.
+    const selfDelete = await http().delete(`${BASE}/me`).set(bearer(rider.accessToken));
+    expect(selfDelete.status).toBe(403);
 
-    await ownerPool.query('DELETE FROM rider_payouts WHERE id = $1', [payout.rows[0]?.id]);
-    const deleted = await http().delete(`${BASE}/me`).set(bearer(rider.accessToken));
-    expect(deleted.status).toBe(204);
+    // Ask (idempotently): the repeat returns the same pending request.
+    const asked = await http()
+      .post(`${BASE}/me/deletion-request`)
+      .set(bearer(rider.accessToken))
+      .send({ reason: 'Leaving the platform' });
+    expect(asked.status).toBe(201);
+    expect(asked.body).toMatchObject({ status: 'pending', reason: 'Leaving the platform' });
+    const askedAgain = await http()
+      .post(`${BASE}/me/deletion-request`)
+      .set(bearer(rider.accessToken))
+      .send({ reason: 'Second ask' });
+    expect(askedAgain.status).toBe(201);
+    expect(askedAgain.body.id).toBe(asked.body.id);
+    expect(askedAgain.body.reason).toBe('Leaving the platform');
+    const mine = await http().get(`${BASE}/me/deletion-request`).set(bearer(rider.accessToken));
+    expect(mine.body.request).toMatchObject({ id: asked.body.id, status: 'pending' });
 
+    // Admin queue: approval is not blocked by the open payout
+    // (stage 2 blocker), permanent blockers name it.
+    const queue = await http()
+      .get(`${BASE}/admin/rider-deletion-requests?status=pending`)
+      .set(bearer(admin.token));
+    expect(queue.status).toBe(200);
+    const queued = (queue.body.items as Array<Record<string, unknown>>).find(
+      (item) => item.id === asked.body.id,
+    );
+    expect(queued).toMatchObject({ riderUserId: rider.user.id, blockers: [] });
+    expect(queued?.permanentBlockers).toContain('open_payout');
+    expect(JSON.stringify(queued)).not.toContain(rider.phone.slice(4));
+
+    // Permanent delete before trash is refused; approve is stage 1.
+    const tooEarly = await http()
+      .post(`${BASE}/admin/users/${rider.user.id}/permanent-delete`)
+      .set(bearer(admin.token))
+      .send({ reason: 'Skip trash' });
+    expect(tooEarly.status).toBe(409);
+    expect(tooEarly.body.code).toBe('ACCOUNT_STATUS_CONFLICT');
+
+    const approved = await http()
+      .post(`${BASE}/admin/rider-deletion-requests/${asked.body.id}/approve`)
+      .set(bearer(admin.token))
+      .send({});
+    expect(approved.status).toBe(200);
+    expect(approved.body).toMatchObject({ status: 'approved', riderUserId: rider.user.id });
+    expect(approved.body.temporaryDeletedAt).toBeTruthy();
+
+    // Trashed: sessions dead, refresh dead, in the trash section
+    // with the payout blocker, permanent still refused.
     const profileAfter = await http().get(`${BASE}/me`).set(bearer(rider.accessToken));
     expect(profileAfter.status).toBe(401);
     const refreshAfter = await http()
       .post(`${BASE}/auth/refresh`)
       .send({ refreshToken: rider.refreshToken });
     expect(refreshAfter.status).toBe(401);
+    const trash = await http()
+      .get(`${BASE}/admin/temporary-deleted-riders`)
+      .set(bearer(admin.token));
+    const trashed = (trash.body.items as Array<Record<string, unknown>>).find(
+      (item) => item.id === rider.user.id,
+    );
+    expect(trashed).toBeTruthy();
+    expect(trashed?.blockers).toContain('open_payout');
+    const permanentBlocked = await http()
+      .post(`${BASE}/admin/users/${rider.user.id}/permanent-delete`)
+      .set(bearer(admin.token))
+      .send({ reason: 'Erase now' });
+    expect(permanentBlocked.status).toBe(409);
+    expect(permanentBlocked.body.code).toBe('ACCOUNT_ANONYMISATION_BLOCKED');
+    expect(permanentBlocked.body.params.blockers).toContain('open_payout');
+
+    // Restore: fresh login works, rider offline, request approved.
+    const restored = await http()
+      .post(`${BASE}/admin/users/${rider.user.id}/restore-temporary-delete`)
+      .set(bearer(admin.token))
+      .send({ reason: 'Rider changed their mind' });
+    expect(restored.status).toBe(200);
+    expect(restored.body).toEqual({ id: rider.user.id, role: 'rider', status: 'active' });
+    const fresh = await login(rider.phone);
+    const profile = await http().get(`${BASE}/me`).set(bearer(fresh.accessToken));
+    expect(profile.status).toBe(200);
+    expect(profile.body.status).toBe('active');
+
+    // Stage 1 again directly, settle the payout, then permanent.
+    const trashedAgain = await http()
+      .post(`${BASE}/admin/users/${rider.user.id}/temporary-delete`)
+      .set(bearer(admin.token))
+      .send({ reason: 'Leaving for good' });
+    expect(trashedAgain.status).toBe(200);
+    expect(trashedAgain.body).toMatchObject({ status: 'suspended', role: 'rider' });
+    await ownerPool.query('DELETE FROM rider_payouts WHERE id = $1', [payout.rows[0]?.id]);
+    await ownerPool.query(`UPDATE rider_earnings SET status = 'paid' WHERE id = $1`, [
+      earning.rows[0]?.id,
+    ]);
+    const permanent = await http()
+      .post(`${BASE}/admin/users/${rider.user.id}/permanent-delete`)
+      .set(bearer(admin.token))
+      .send({ reason: 'Erasure complete' });
+    expect(permanent.status).toBe(200);
+    expect(permanent.body).toEqual({ id: rider.user.id, role: 'rider', status: 'deleted' });
 
     const scrubbed = await ownerPool.query<{
       kyc_status: string;
@@ -749,17 +850,21 @@ describeDb('users and addresses (e2e)', () => {
     expect(scrubbed.rows[0]?.docs).toBe(0);
     expect(scrubbed.rows[0]?.devices).toBe(0);
 
-    const audits = await helper.query<{ new_data: Record<string, unknown> }>(
-      `SELECT new_data FROM audit_logs
-        WHERE actor_user_id = $1 AND action = 'user.delete_account'`,
+    const audits = await helper.query<{ action: string }>(
+      `SELECT action FROM audit_logs
+        WHERE entity_id = $1
+          AND action IN ('rider.temporary_delete', 'rider.restore_temporary_delete',
+                         'rider.permanent_delete', 'user.anonymise')
+        ORDER BY created_at, id`,
       [rider.user.id],
     );
-    expect(audits).toHaveLength(1);
-    expect(audits[0]?.new_data).toMatchObject({
-      role: 'rider',
-      riderScrubbed: true,
-      riderDocumentsRemoved: 2,
-    });
+    expect(audits.map((row) => row.action)).toEqual([
+      'rider.temporary_delete',
+      'rider.restore_temporary_delete',
+      'rider.temporary_delete',
+      'user.anonymise',
+      'rider.permanent_delete',
+    ]);
   });
 
   it('admin suspend kills the next request; reactivation allows a fresh login', async () => {

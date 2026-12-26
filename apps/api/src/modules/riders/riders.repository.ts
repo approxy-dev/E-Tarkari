@@ -50,6 +50,8 @@ export interface RiderRow extends Row {
   total_deliveries: number;
   created_at: Date;
   updated_at: Date;
+  /** Stage-1 deletion marker on the account (0035); optional for test fakes. */
+  temporary_deleted_at?: Date | null;
 }
 
 /** One attached document; the upload id joins back through the private key. */
@@ -74,7 +76,9 @@ const RIDER_COLUMNS = `r.id, r.user_id, r.address_text,
   r.rider_commission_rate::text AS rider_commission_rate,
   r.per_delivery_bonus::text AS per_delivery_bonus,
   r.rating_avg::text AS rating_avg, r.rating_count, r.total_deliveries,
-  r.created_at, r.updated_at`;
+  r.created_at, r.updated_at,
+  (SELECT u.temporary_deleted_at FROM users u WHERE u.id = r.user_id)
+    AS temporary_deleted_at`;
 
 /**
  * One recorded ping (T6.03): the current pin as stored, whether

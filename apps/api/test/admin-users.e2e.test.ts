@@ -459,7 +459,7 @@ describeDb('admin user management (e2e)', () => {
     expect(stale.status).toBe(401);
   });
 
-  it('anonymises a rider only when delivery and money are clear', async () => {
+  it('two-stage rider deletion: working cannot trash, COD blocks permanent only', async () => {
     const owner = await makeUser('store_owner');
     const { storeId, variantId } = await makeStore(owner.id);
     const customer = await makeUser('customer');
@@ -473,17 +473,41 @@ describeDb('admin user management (e2e)', () => {
       walkTo: 'rider_assigned',
     });
 
-    const blockedActive = await anonymise(admin.token, riderUser.id);
+    // Working rider: cannot even move to temporary delete, and
+    // there is no one-step anonymise/permanent path.
+    const blockedActive = await http()
+      .post(`${BASE}/admin/users/${riderUser.id}/temporary-delete`)
+      .set(bearer(admin.token))
+      .send({ reason: 'Delete rider' });
     expect(blockedActive.status).toBe(409);
     expect(blockedActive.body.code).toBe('ACCOUNT_ANONYMISATION_BLOCKED');
     expect(blockedActive.body.params.blockers).toContain('active_delivery');
+    const oneStep = await anonymise(admin.token, riderUser.id);
+    expect(oneStep.status).toBe(409);
+    expect(oneStep.body.code).toBe('ACCOUNT_STATUS_CONFLICT');
 
     // Deliver it: the earning is unpaid and the COD cash is held.
+    // Stage 1 now succeeds (money blocks permanent only)…
     for (const step of ['picked_up', 'delivered'] as const) {
       await ownerPool.query('UPDATE orders SET status = $2 WHERE id = $1', [orderId, step]);
     }
-    const blockedMoney = await anonymise(admin.token, riderUser.id);
+    // Delivery leaves the rider online/busy in the fixture; the
+    // working gate is about availability, so go offline first.
+    await ownerPool.query(`UPDATE riders SET status = 'offline' WHERE id = $1`, [riderId]);
+    const trashed = await http()
+      .post(`${BASE}/admin/users/${riderUser.id}/temporary-delete`)
+      .set(bearer(admin.token))
+      .send({ reason: 'Delete rider' });
+    expect(trashed.status).toBe(200);
+    expect(trashed.body).toMatchObject({ id: riderUser.id, role: 'rider', status: 'suspended' });
+
+    // …but permanent delete names the money blockers.
+    const blockedMoney = await http()
+      .post(`${BASE}/admin/users/${riderUser.id}/permanent-delete`)
+      .set(bearer(admin.token))
+      .send({ reason: 'Erase rider' });
     expect(blockedMoney.status).toBe(409);
+    expect(blockedMoney.body.code).toBe('ACCOUNT_ANONYMISATION_BLOCKED');
     expect(blockedMoney.body.params.blockers).toContain('unpaid_earnings');
     expect(blockedMoney.body.params.blockers).toContain('cod_outstanding');
 
@@ -506,7 +530,10 @@ describeDb('admin user management (e2e)', () => {
       remittance.rows[0]?.id,
     ]);
 
-    const done = await anonymise(admin.token, riderUser.id);
+    const done = await http()
+      .post(`${BASE}/admin/users/${riderUser.id}/permanent-delete`)
+      .set(bearer(admin.token))
+      .send({ reason: 'Erase rider' });
     expect(done.status).toBe(200);
     expect(done.body).toEqual({ id: riderUser.id, role: 'rider', status: 'deleted' });
 

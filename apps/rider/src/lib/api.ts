@@ -1,10 +1,12 @@
 import {
+  ApiClientError,
   bearerSessionFetch,
   createApiClient,
   type ApiClient,
   type ApiFetch,
   type BearerSessionHooks,
 } from '@etarkari/api-client';
+import { isErrorCode } from '@etarkari/shared/constants';
 import Constants from 'expo-constants';
 import { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from './api-base';
 import { reportRequestOutcome } from './connectivity-bus';
@@ -83,29 +85,31 @@ export interface MobileApiClientOptions {
   hooks?: () => BearerSessionHooks | null;
 }
 
+/** Platform fetch with connectivity inference (T10.09). */
+function platformApiFetch(): ApiFetch {
+  return async (url, init) => {
+    // Any answered request — even a 500 — proves the link; only a
+    // transport throw counts toward offline. Outcomes carry no payload.
+    try {
+      const response = await fetch(url, {
+        method: init.method,
+        headers: init.headers,
+        body: init.body,
+        // The shared client's combined caller+timeout signal must
+        // reach the platform fetch or the deadline is fiction.
+        signal: init.signal as AbortSignal | undefined,
+      });
+      reportRequestOutcome('answered');
+      return response as Awaited<ReturnType<ApiFetch>>;
+    } catch (error) {
+      reportRequestOutcome('network-failure');
+      throw error;
+    }
+  };
+}
+
 export function createMobileApiClient(options: MobileApiClientOptions = {}): ApiClient {
-  const fetchImpl: ApiFetch =
-    options.fetch ??
-    (async (url, init) => {
-      // Connectivity inference (T10.09): any answered request —
-      // even a 500 — proves the link; only a transport throw
-      // counts toward offline. Outcomes carry no payload.
-      try {
-        const response = await fetch(url, {
-          method: init.method,
-          headers: init.headers,
-          body: init.body,
-          // The shared client's combined caller+timeout signal must
-          // reach the platform fetch or the deadline is fiction.
-          signal: init.signal as AbortSignal | undefined,
-        });
-        reportRequestOutcome('answered');
-        return response as Awaited<ReturnType<ApiFetch>>;
-      } catch (error) {
-        reportRequestOutcome('network-failure');
-        throw error;
-      }
-    });
+  const fetchImpl: ApiFetch = options.fetch ?? platformApiFetch();
   return createApiClient({
     baseUrl: normalizeApiBaseUrl(options.baseUrl ?? apiBaseUrl()),
     credentials: 'omit',
@@ -138,4 +142,93 @@ let sharedClient: ApiClient | null = null;
 export function getApiClient(): ApiClient {
   sharedClient ??= createMobileApiClient();
   return sharedClient;
+}
+
+export type ApiRequestMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+/**
+ * Typed escape hatch for endpoints the generated client does not
+ * carry yet (the rider deletion-request contract landed ahead of
+ * its OpenAPI operations). Same discipline as the typed client:
+ * bearer token read fresh, refresh-once replay via
+ * {@link bearerSessionFetch}, 15s deadline, error envelope →
+ * {@link ApiClientError} so `renderApiError` works unchanged.
+ * `path` is the full API path including `/api/v1`. Callers wrap
+ * this in a local typed function (see lib/deletion-request.ts);
+ * once the operation is generated, delete the wrapper.
+ */
+export async function apiRequest<T>(
+  method: ApiRequestMethod,
+  path: string,
+  body?: unknown,
+  options: MobileApiClientOptions = {},
+): Promise<T> {
+  const fetchImpl = bearerSessionFetch(
+    options.fetch ?? platformApiFetch(),
+    options.hooks ?? (() => sessionHooks),
+  );
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  const token = (options.getAccessToken ?? getAccessToken)();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const base = normalizeApiBaseUrl(options.baseUrl ?? apiBaseUrl()).replace(/\/+$/, '');
+  let response: Awaited<ReturnType<ApiFetch>>;
+  let text: string;
+  try {
+    response = await fetchImpl(`${base}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'omit',
+      signal: uploadTimeoutSignal(15_000),
+    });
+    text = await response.text();
+  } catch (error) {
+    throw new ApiClientError({
+      status: 0,
+      code: 'INTERNAL_ERROR',
+      messageKey: 'errors.INTERNAL_ERROR',
+      cause: error,
+    });
+  }
+  let parsed: unknown;
+  if (text !== '') {
+    try {
+      parsed = JSON.parse(text) as unknown;
+    } catch {
+      throw new ApiClientError({
+        status: response.status,
+        code: 'INTERNAL_ERROR',
+        messageKey: 'errors.INTERNAL_ERROR',
+        requestId: response.headers.get('x-request-id'),
+        body: text,
+      });
+    }
+  }
+  if (response.status < 200 || response.status >= 300) {
+    const envelope =
+      typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
+    if (
+      envelope !== null &&
+      isErrorCode(envelope.code) &&
+      typeof envelope.messageKey === 'string'
+    ) {
+      throw new ApiClientError({
+        status: response.status,
+        code: envelope.code,
+        messageKey: envelope.messageKey,
+        params: envelope.params as never,
+        requestId: typeof envelope.requestId === 'string' ? envelope.requestId : null,
+        body: parsed,
+      });
+    }
+    throw new ApiClientError({
+      status: response.status,
+      code: 'INTERNAL_ERROR',
+      messageKey: 'errors.INTERNAL_ERROR',
+      requestId: response.headers.get('x-request-id'),
+      body: parsed,
+    });
+  }
+  return parsed as T;
 }

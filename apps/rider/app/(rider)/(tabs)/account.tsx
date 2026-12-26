@@ -3,7 +3,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../../src/components/text';
-import { DangerZone } from '../../../src/components/account-ui';
+import { RiderDeletionRequestCard } from '../../../src/components/account-ui';
 import { LegalLinksCard } from '../../../src/components/legal-links-card';
 import { Notice } from '../../../src/components/discovery-ui';
 import {
@@ -33,8 +33,9 @@ import { cardShadow, CONTENT_MAX_WIDTH, theme } from '../../../src/lib/theme';
  * Rider account tab (T10.06): who is signed in (phone masked),
  * the masked rider profile summary, nav to profile/vehicle edit
  * and documents/KYC status, settings (notifications permission
- * state + enable, language, legal links, version, support) and
- * account deletion (danger zone) and logout — the customer
+ * state + enable, language, legal links, version, support), the
+ * account-deletion REQUEST card (riders cannot self-delete; an
+ * admin reviews) and logout — the customer
  * account hub's shape (T10.05) for the
  * rider group. Legal rows open the web legal pages only when
  * EXPO_PUBLIC_WEB_URL is configured (T11.08).
@@ -241,7 +242,7 @@ export default function RiderAccountScreen() {
         </View>
         <LegalLinksCard />
       </View>
-      <DangerZone />
+      <RiderDeletionRequestCard />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('common.logout')}

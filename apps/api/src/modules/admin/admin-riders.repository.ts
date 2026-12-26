@@ -116,7 +116,8 @@ export class AdminRidersRepository {
   ): Promise<AdminRiderRow[]> {
     return this.db.query<AdminRiderRow>(
       `SELECT ${ADMIN_RIDER_COLUMNS} ${ADMIN_RIDER_FROM}
-        WHERE ($1::kyc_status IS NULL OR r.kyc_status = $1)
+        WHERE u.temporary_deleted_at IS NULL
+          AND ($1::kyc_status IS NULL OR r.kyc_status = $1)
           AND ($2::rider_status IS NULL OR r.status = $2)
           AND ($3::vehicle_type IS NULL OR r.vehicle_type = $3)
           AND ($4::timestamptz IS NULL OR (r.created_at, r.id) > ($4::timestamptz, $5::uuid))

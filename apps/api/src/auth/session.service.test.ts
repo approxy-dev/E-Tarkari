@@ -263,6 +263,37 @@ describe('SessionService rotation refusals', () => {
     expect(revokeFamily).toHaveBeenCalledWith(expect.anything(), 'family-1');
   });
 
+  it('refuses issue and refresh for a temporary-deleted rider (0035)', async () => {
+    const account = {
+      id: 'u1',
+      role: 'rider',
+      // Even if the status somehow read active, the trash marker
+      // alone must block login/refresh.
+      status: 'active',
+      deleted_at: null,
+      temporary_deleted_at: new Date('2026-12-26T02:00:00.000Z'),
+    };
+    const service = build({
+      repo: repoWith({
+        findAccount: async () => account,
+        lockByHash: async () => ({
+          id: 'row-1',
+          user_id: 'u1',
+          family_id: 'family-1',
+          client: 'mobile',
+          expires_at: new Date(Date.now() + 60_000),
+          revoked_at: null,
+        }),
+      }),
+    });
+    await expect(service.issue('u1', MOBILE)).rejects.toMatchObject({
+      code: 'ACCOUNT_UNAVAILABLE',
+    });
+    await expect(service.rotate('token', MOBILE)).rejects.toMatchObject({
+      code: 'ACCOUNT_UNAVAILABLE',
+    });
+  });
+
   it('treats a revoked row as reuse even when it has also expired', async () => {
     // Ordering matters: an attacker who steals a token and sits on it past
     // expiry must still trigger detection. Reporting "invalid" would leave the

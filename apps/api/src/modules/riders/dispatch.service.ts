@@ -224,6 +224,8 @@ export class DispatchService {
     return this.db.withTx(caller.id, async (client) => {
       const rider = await this.repo.riderByUserId(client, caller.id);
       if (rider === null) throw Errors.notFound('rider');
+      // Temporary-deleted (0035): excluded from assignment lists.
+      if (rider.temporary_deleted) return { items: [] };
       const rows = await this.repo.listOffers(client, rider.id, MAX_OPEN_OFFERS_LISTED);
       return { items: rows.map(toOffer) };
     });
@@ -406,6 +408,7 @@ export class DispatchService {
         // KYC may have been revoked or the licence lapsed since.
         // The order-transition trigger's KYC gate is the backstop.
         const lockedRider = await this.repo.riderById(client, rider.id, true);
+        if ((lockedRider ?? rider).temporary_deleted) throw Errors.accountSuspended();
         this.requireApprovedAndLicensed(lockedRider ?? rider);
         if ((lockedRider ?? rider).status !== 'online') {
           throw notAvailable({ riderStatus: (lockedRider ?? rider).status });
@@ -521,6 +524,8 @@ export class DispatchService {
         }
         const rider = await this.repo.riderById(client, body.riderId, true);
         if (rider === null) throw Errors.notFound('rider');
+        // Temporary-deleted (0035): restore first, then assign.
+        if (rider.temporary_deleted) throw new AppError('ACCOUNT_STATUS_CONFLICT');
         this.requireApprovedAndLicensed(rider);
         if (rider.status === 'busy') throw new AppError('RIDER_BUSY');
         if (rider.status === 'offline') {
@@ -692,6 +697,8 @@ export class DispatchService {
    * in candidate selection, so both read the same constant.
    */
   private async requirePullEligible(client: TxClient, rider: DispatchRiderRow): Promise<void> {
+    // Temporary-deleted (0035): no available-orders list, no claim.
+    if (rider.temporary_deleted) throw Errors.accountSuspended();
     this.requireApprovedAndLicensed(rider);
     if (rider.status === 'busy' || (await this.repo.hasActiveDelivery(client, rider.id))) {
       throw new AppError('RIDER_BUSY');

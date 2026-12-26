@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   classifyAdminUserSearch,
   judgeAnonymisationBlockers,
+  judgeWorkingBlockers,
   maskPhoneLast4,
   type AnonymisationFacts,
 } from './admin-users.rules.js';
@@ -64,6 +65,8 @@ const CLEAR: AnonymisationFacts = {
   openCustomerOrders: 0,
   openStoreOrders: 0,
   activeDeliveries: 0,
+  reservedPackages: 0,
+  riderOnline: false,
   unpaidEarnings: 0,
   openPayouts: 0,
   codOutstanding: '0.00',
@@ -85,6 +88,8 @@ describe('judgeAnonymisationBlockers', () => {
         openCustomerOrders: 1,
         openStoreOrders: 2,
         activeDeliveries: 1,
+        reservedPackages: 1,
+        riderOnline: true,
         unpaidEarnings: 3,
         openPayouts: 1,
         codOutstanding: '300.00',
@@ -98,6 +103,8 @@ describe('judgeAnonymisationBlockers', () => {
       'open_customer_orders',
       'open_store_orders',
       'active_delivery',
+      'reserved_package',
+      'rider_online',
       'unpaid_earnings',
       'open_payout',
       'cod_outstanding',
@@ -113,5 +120,38 @@ describe('judgeAnonymisationBlockers', () => {
     expect(judgeAnonymisationBlockers({ ...CLEAR, codOutstanding: '-10.00' })).toEqual([
       'cod_outstanding',
     ]);
+  });
+});
+
+describe('judgeWorkingBlockers (temporary delete, stage 1)', () => {
+  it('blocks only on working: online/busy, active delivery, reserved package', () => {
+    expect(
+      judgeWorkingBlockers({
+        ...CLEAR,
+        activeDeliveries: 1,
+        reservedPackages: 2,
+        riderOnline: true,
+      }),
+    ).toEqual(['active_delivery', 'reserved_package', 'rider_online']);
+  });
+
+  it('lets COD, unpaid earnings and open payout move to temporary delete', () => {
+    expect(
+      judgeWorkingBlockers({
+        ...CLEAR,
+        codOutstanding: '450.00',
+        unpaidEarnings: 3,
+        openPayouts: 1,
+      }),
+    ).toEqual([]);
+    // …while permanent delete still refuses on exactly those.
+    expect(
+      judgeAnonymisationBlockers({
+        ...CLEAR,
+        codOutstanding: '450.00',
+        unpaidEarnings: 3,
+        openPayouts: 1,
+      }),
+    ).toEqual(['unpaid_earnings', 'open_payout', 'cod_outstanding']);
   });
 });

@@ -6,6 +6,7 @@ import {
   USER_ROLES,
   VEHICLE_TYPES,
 } from '@etarkari/shared/enums';
+import { ANONYMISATION_BLOCKERS } from '../../modules/admin/admin-users.rules.js';
 import { registry, z } from '../registry.js';
 
 /**
@@ -337,6 +338,20 @@ export const AdminUserDetailSchema = registry.register(
       walletBalance: z
         .string()
         .describe('Wallet balance as a decimal string; "0.00" when no wallet exists yet.'),
+      temporaryDeletedAt: z
+        .string()
+        .datetime()
+        .nullable()
+        .describe(
+          'When an admin temporary-deleted this rider (stage 1, the trash ' +
+            'section), or null. Temporary-deleted riders are excluded ' +
+            'from the admin user list and appear under ' +
+            '`GET /admin/temporary-deleted-riders` instead.',
+        ),
+      temporaryDeletedReason: z
+        .string()
+        .nullable()
+        .describe('The admin reason for the temporary delete, or null.'),
       orderCounts: z
         .object({
           asCustomer: AdminUserOrderCountsSchema,
@@ -419,3 +434,388 @@ export const AdminUserListResponseSchema = registry.register(
     }),
 );
 export type AdminUserListResponse = z.infer<typeof AdminUserListResponseSchema>;
+
+/**
+ * Rider account-deletion requests (0035).
+ *
+ * A rider cannot self-delete — `DELETE /me` is customer-only —
+ * so a rider asks, and only an admin may approve. Deletion is
+ * two-stage: approval (or an admin-initiated delete) moves the
+ * rider to temporary-deleted (the trash section: suspended,
+ * forced offline, sessions revoked, login blocked, restorable,
+ * nothing erased), and only from there may an admin permanently
+ * delete. A working rider (`rider_online` online/busy,
+ * `active_delivery`, `reserved_package`) cannot even move to
+ * temporary delete; remaining COD, unpaid earnings or an open
+ * payout may move to temporary but block permanent delete. The
+ * blockers on the admin items are the anonymisation set
+ * (`ANONYMISATION_BLOCKERS`).
+ */
+
+export const RiderDeletionRequestStatusSchema = registry.register(
+  'RiderDeletionRequestStatus',
+  z
+    .enum(['pending', 'approved', 'rejected', 'cancelled'])
+    .openapi({ description: 'Where a rider deletion request stands.' }),
+);
+export type RiderDeletionRequestStatus = z.infer<typeof RiderDeletionRequestStatusSchema>;
+
+export const CreateRiderDeletionRequestBodySchema = registry.register(
+  'CreateRiderDeletionRequestBody',
+  z
+    .object({
+      reason: z
+        .string()
+        .trim()
+        .min(1)
+        .max(500)
+        .optional()
+        .openapi({
+          description:
+            'Why the rider wants the account deleted. Optional, at most ' +
+            '500 characters, shown to the reviewing admin.',
+        }),
+    })
+    .strict()
+    .openapi({
+      description:
+        'Ask an admin to delete the rider account. An empty body is a ' +
+        'valid ask. Repeating the ask while one is pending returns the ' +
+        'existing pending request (idempotent) instead of creating a ' +
+        'second one or erroring.',
+      additionalProperties: false,
+    }),
+);
+export type CreateRiderDeletionRequestBody = z.infer<typeof CreateRiderDeletionRequestBodySchema>;
+
+export const RiderDeletionRequestCreatedSchema = registry.register(
+  'RiderDeletionRequestCreated',
+  z
+    .object({
+      id: z.string().uuid(),
+      status: z.literal('pending'),
+      reason: z.string().nullable(),
+      createdAt: z.string().datetime(),
+    })
+    .openapi({
+      description:
+        'The pending deletion request. On an idempotent repeat this is ' +
+        'the request that already existed, unchanged.',
+      additionalProperties: false,
+    }),
+);
+export type RiderDeletionRequestCreated = z.infer<typeof RiderDeletionRequestCreatedSchema>;
+
+export const RiderDeletionRequestSchema = registry.register(
+  'RiderDeletionRequest',
+  z
+    .object({
+      id: z.string().uuid(),
+      status: RiderDeletionRequestStatusSchema,
+      reason: z.string().nullable().describe('The reason the rider gave, or null.'),
+      createdAt: z.string().datetime(),
+      reviewedAt: z
+        .string()
+        .datetime()
+        .nullable()
+        .describe('When an admin decided, or the rider cancelled. Null while pending.'),
+      reviewReason: z
+        .string()
+        .nullable()
+        .describe('Why an admin rejected the request. Null otherwise.'),
+    })
+    .openapi({
+      description: 'One rider deletion request, as the rider sees their own.',
+      additionalProperties: false,
+    }),
+);
+export type RiderDeletionRequest = z.infer<typeof RiderDeletionRequestSchema>;
+
+export const RiderDeletionRequestStateSchema = registry.register(
+  'RiderDeletionRequestState',
+  z
+    .object({
+      request: RiderDeletionRequestSchema.nullable().describe(
+        'The latest request, or null when the rider has never asked.',
+      ),
+    })
+    .openapi({
+      description: 'The rider’s latest deletion request, if any.',
+      additionalProperties: false,
+    }),
+);
+export type RiderDeletionRequestState = z.infer<typeof RiderDeletionRequestStateSchema>;
+
+export const AdminRiderDeletionRequestListQuerySchema = registry.register(
+  'AdminRiderDeletionRequestListQuery',
+  z
+    .object({
+      status: RiderDeletionRequestStatusSchema.optional().openapi({
+        description: 'Only requests in this status. Omit for every status.',
+      }),
+    })
+    .strict()
+    .openapi({
+      description:
+        'Admin deletion-request queue query. Newest first, at most 100 ' +
+        'requests — a support queue worked by hand, not an export.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRiderDeletionRequestListQuery = z.infer<
+  typeof AdminRiderDeletionRequestListQuerySchema
+>;
+
+export const AdminRiderDeletionRequestItemSchema = registry.register(
+  'AdminRiderDeletionRequestItem',
+  z
+    .object({
+      id: z.string().uuid(),
+      riderUserId: z.string().uuid(),
+      riderName: z
+        .string()
+        .describe('The rider’s name. "Deleted user" once an approval has anonymised them.'),
+      phoneMasked: z.string().describe('Masked to the last four digits, like the admin user list.'),
+      reason: z.string().nullable(),
+      status: RiderDeletionRequestStatusSchema,
+      createdAt: z.string().datetime(),
+      reviewedAt: z.string().datetime().nullable(),
+      reviewReason: z.string().nullable(),
+      blockers: z
+        .array(z.enum(ANONYMISATION_BLOCKERS))
+        .describe(
+          'What currently blocks APPROVING this request, computed live. ' +
+            'Approval is stage 1 (temporary delete), so only working ' +
+            'blockers count: `rider_online` (online or busy), ' +
+            '`active_delivery`, `reserved_package`. Remaining COD, ' +
+            'unpaid earnings or an open payout do not block approval. ' +
+            'Empty means approval would succeed right now. Always empty ' +
+            'for a decided or cancelled request.',
+        ),
+      permanentBlockers: z
+        .array(z.enum(ANONYMISATION_BLOCKERS))
+        .describe(
+          'What would block PERMANENT delete (stage 2, from the ' +
+            'Temporary Deleted section) right now: the full set, ' +
+            'including `cod_outstanding`, `unpaid_earnings` and ' +
+            '`open_payout`. Always empty for a decided or cancelled ' +
+            'request.',
+        ),
+    })
+    .openapi({
+      description: 'One rider deletion request in the admin queue, with live blockers.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRiderDeletionRequestItem = z.infer<typeof AdminRiderDeletionRequestItemSchema>;
+
+export const AdminRiderDeletionRequestListResponseSchema = registry.register(
+  'AdminRiderDeletionRequestListResponse',
+  z
+    .object({
+      items: z.array(AdminRiderDeletionRequestItemSchema),
+    })
+    .openapi({
+      description: 'The deletion-request queue, newest first.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRiderDeletionRequestListResponse = z.infer<
+  typeof AdminRiderDeletionRequestListResponseSchema
+>;
+
+export const RejectRiderDeletionRequestBodySchema = registry.register(
+  'RejectRiderDeletionRequestBody',
+  z
+    .object({
+      reason: z
+        .string()
+        .trim()
+        .min(1)
+        .max(500)
+        .openapi({
+          description:
+            'Why the request is rejected. Required, shown to the rider, ' +
+            'and recorded in the audit log.',
+        }),
+    })
+    .strict()
+    .openapi({
+      description: 'Reject a rider deletion request, with the reason the rider sees.',
+      additionalProperties: false,
+    }),
+);
+export type RejectRiderDeletionRequestBody = z.infer<typeof RejectRiderDeletionRequestBodySchema>;
+
+export const AdminRiderDeletionRequestDecisionSchema = registry.register(
+  'AdminRiderDeletionRequestDecision',
+  z
+    .object({
+      id: z.string().uuid().describe('The deletion request id.'),
+      riderUserId: z.string().uuid(),
+      status: z.enum(['approved', 'rejected']),
+      reviewedAt: z.string().datetime(),
+      reviewReason: z.string().nullable().describe('The rejection reason, or null on approval.'),
+      temporaryDeletedAt: z
+        .string()
+        .datetime()
+        .nullable()
+        .describe(
+          'On approval, when the rider entered temporary-deleted ' +
+            '(stage 1). Null on rejection.',
+        ),
+    })
+    .openapi({
+      description:
+        'The decided request. Approval moves the rider to ' +
+        'temporary-deleted (suspended, forced offline, sessions ' +
+        'revoked, login blocked) — it does NOT permanently erase ' +
+        'them. Permanent delete is a separate admin step from the ' +
+        'Temporary Deleted section, once COD/work/money is clear.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRiderDeletionRequestDecision = z.infer<
+  typeof AdminRiderDeletionRequestDecisionSchema
+>;
+
+/**
+ * Two-stage rider deletion, admin side (0035): temporary delete
+ * (trash), restore, and permanent delete only from trash.
+ */
+
+const adminReasonSchema = (what: string) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .optional()
+    .openapi({
+      description:
+        `Why ${what}. Optional — a default decision note is recorded ` +
+        'when omitted — and kept in the audit log when given.',
+    });
+
+export const AdminTemporaryDeleteBodySchema = registry.register(
+  'AdminTemporaryDeleteBody',
+  z
+    .object({ reason: adminReasonSchema('the rider is being temporary-deleted') })
+    .strict()
+    .openapi({
+      description:
+        'Move a rider to temporary-deleted (stage 1). Refused with 409 ' +
+        '`ACCOUNT_ANONYMISATION_BLOCKED` while the rider is working ' +
+        '(`rider_online`, `active_delivery`, `reserved_package`); ' +
+        'remaining COD/unpaid earnings/open payout do not block this stage.',
+      additionalProperties: false,
+    }),
+);
+export type AdminTemporaryDeleteBody = z.infer<typeof AdminTemporaryDeleteBodySchema>;
+
+export const AdminTemporaryDeleteResponseSchema = registry.register(
+  'AdminTemporaryDeleteResponse',
+  z
+    .object({
+      id: z.string().uuid().describe('The rider user id.'),
+      role: z.literal('rider'),
+      status: z.literal('suspended'),
+      temporaryDeletedAt: z.string().datetime(),
+      temporaryDeletedReason: z.string(),
+    })
+    .openapi({
+      description:
+        'The rider in temporary-deleted: suspended, forced offline, ' +
+        'sessions revoked, login/refresh blocked, nothing erased. ' +
+        'Restore or permanently delete from the Temporary Deleted section.',
+      additionalProperties: false,
+    }),
+);
+export type AdminTemporaryDeleteResponse = z.infer<typeof AdminTemporaryDeleteResponseSchema>;
+
+export const AdminRestoreTemporaryDeleteBodySchema = registry.register(
+  'AdminRestoreTemporaryDeleteBody',
+  z
+    .object({ reason: adminReasonSchema('the rider is being restored') })
+    .strict()
+    .openapi({
+      description:
+        'Restore a temporary-deleted rider: account active again, ' +
+        'rider stays offline until they go online themselves, old ' +
+        'sessions stay revoked (fresh login required).',
+      additionalProperties: false,
+    }),
+);
+export type AdminRestoreTemporaryDeleteBody = z.infer<typeof AdminRestoreTemporaryDeleteBodySchema>;
+
+export const AdminRestoreTemporaryDeleteResponseSchema = registry.register(
+  'AdminRestoreTemporaryDeleteResponse',
+  z
+    .object({
+      id: z.string().uuid().describe('The rider user id.'),
+      role: z.literal('rider'),
+      status: z.literal('active'),
+    })
+    .openapi({
+      description: 'The restored rider account.',
+      additionalProperties: false,
+    }),
+);
+export type AdminRestoreTemporaryDeleteResponse = z.infer<
+  typeof AdminRestoreTemporaryDeleteResponseSchema
+>;
+
+export const AdminPermanentDeleteBodySchema = registry.register(
+  'AdminPermanentDeleteBody',
+  z
+    .object({ reason: adminReasonSchema('the rider is being permanently deleted') })
+    .strict()
+    .openapi({
+      description:
+        'Permanently delete a rider (stage 2). Only from ' +
+        'temporary-deleted — an active rider answers 409 ' +
+        '`ACCOUNT_STATUS_CONFLICT`. Blocked with 409 ' +
+        '`ACCOUNT_ANONYMISATION_BLOCKED` naming every blocker while ' +
+        'COD, work or money is open (`cod_outstanding`, ' +
+        '`rider_online`, `active_delivery`, `reserved_package`, ' +
+        '`unpaid_earnings`, `open_payout`, …).',
+      additionalProperties: false,
+    }),
+);
+export type AdminPermanentDeleteBody = z.infer<typeof AdminPermanentDeleteBodySchema>;
+
+export const TemporaryDeletedRiderItemSchema = registry.register(
+  'TemporaryDeletedRiderItem',
+  z
+    .object({
+      id: z.string().uuid().describe('The rider user id.'),
+      riderName: z.string(),
+      phoneMasked: z.string().describe('Masked to the last four digits.'),
+      temporaryDeletedAt: z.string().datetime(),
+      temporaryDeletedBy: z.string().uuid().describe('The admin who temporary-deleted them.'),
+      temporaryDeletedReason: z.string(),
+      reason: z.string().describe('Alias of `temporaryDeletedReason`, for list renderers.'),
+      blockers: z
+        .array(z.enum(ANONYMISATION_BLOCKERS))
+        .describe(
+          'What currently blocks PERMANENT delete, computed live. ' +
+            'Empty means permanent delete would succeed right now.',
+        ),
+    })
+    .openapi({
+      description: 'One rider in the Temporary Deleted section, with live permanent blockers.',
+      additionalProperties: false,
+    }),
+);
+export type TemporaryDeletedRiderItem = z.infer<typeof TemporaryDeletedRiderItemSchema>;
+
+export const TemporaryDeletedRiderListResponseSchema = registry.register(
+  'TemporaryDeletedRiderListResponse',
+  z.object({ items: z.array(TemporaryDeletedRiderItemSchema) }).openapi({
+    description: 'The Temporary Deleted section, newest first (at most 100).',
+    additionalProperties: false,
+  }),
+);
+export type TemporaryDeletedRiderListResponse = z.infer<
+  typeof TemporaryDeletedRiderListResponseSchema
+>;

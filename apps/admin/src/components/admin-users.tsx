@@ -14,6 +14,18 @@ import {
 } from '../lib/admin-ops';
 import { getApiClient } from '../lib/api';
 import { renderApiError, type RenderedApiError } from '../lib/errors';
+import {
+  canPermanentlyDelete,
+  listRiderDeletionRequests,
+  listTemporaryDeletedRiders,
+  permanentDeleteUser,
+  restoreTemporaryDeletedUser,
+  temporaryDeleteUser,
+  temporaryMoveBlockers,
+  type RiderDeletionRequestItem,
+  type TemporaryDeletedRider,
+} from '../lib/rider-deletion';
+import { DeletionBlockerList } from './admin-rider-deletion';
 import { Field, inputClassName, secondaryButtonClassName } from './auth-shell';
 import { ErrorState } from './states';
 import {
@@ -33,17 +45,25 @@ import { SavedNote, StatusBadge } from './store-section';
 /**
  * User management (T9.07, on T7.01): newest-first search (name /
  * email substring, phone by last digits — answers stay masked),
- * detail with linkage summaries and order counts, suspend /
- * reactivate with required reason, and anonymisation behind the
- * strongest confirm (type the account name + required reason,
- * irreversibility and blocker behaviour spelled out). Self and
- * other-admin targets are refused by the API, so no action is
- * offered for them.
+ * detail with linkage summaries and order counts, temporary
+ * deactivate / reactivate with required reason (reversible), and
+ * permanent deletion behind the strongest confirm (type the
+ * account name + required reason). Riders are two-stage (Boss
+ * policy): an active rider can only be moved to Temporary
+ * Deleted here — never permanently deleted directly — and a
+ * rider already in Temporary Deleted gets Restore / permanent
+ * delete (blockers shown) instead. Self and other-admin targets
+ * are refused by the API, so no action is offered for them.
  */
 
 const PAGE_SIZE = 20;
 
-type Decision = { kind: 'suspend' | 'reactivate' | 'anonymise'; user: AdminUserSummary } | null;
+type Decision = {
+  kind:
+    'suspend' | 'reactivate' | 'anonymise' | 'temporary-delete' | 'restore' | 'permanent-delete';
+  user: AdminUserSummary;
+  temporaryDeleted?: TemporaryDeletedRider;
+} | null;
 
 export function AdminUsers() {
   const { locale, t } = useI18n();
@@ -64,6 +84,8 @@ export function AdminUsers() {
   const [detailError, setDetailError] = useState<RenderedApiError | null>(null);
   const [detailErrorFor, setDetailErrorFor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [deletionRequests, setDeletionRequests] = useState<RiderDeletionRequestItem[]>([]);
+  const [temporaryDeleted, setTemporaryDeleted] = useState<TemporaryDeletedRider[]>([]);
 
   const load = useCallback(
     async (cursor?: string) => {
@@ -100,6 +122,22 @@ export function AdminUsers() {
     void reload();
   }, [reload]);
 
+  // Two-stage rider deletion context for rider rows. Best-effort:
+  // if the endpoints are not live yet the users list still works,
+  // and rider rows simply offer the stage-one move.
+  const loadDeletionContext = useCallback(async () => {
+    const [requests, temporary] = await Promise.all([
+      listRiderDeletionRequests('pending').catch(() => []),
+      listTemporaryDeletedRiders().catch(() => []),
+    ]);
+    setDeletionRequests(requests);
+    setTemporaryDeleted(temporary);
+  }, []);
+
+  useEffect(() => {
+    void loadDeletionContext();
+  }, [loadDeletionContext]);
+
   const openDetail = useCallback(
     async (userId: string) => {
       setDetailError(null);
@@ -131,7 +169,16 @@ export function AdminUsers() {
     if (decision === null) return;
     const api = getApiClient();
     const name = decision.user.fullName;
-    if (decision.kind === 'anonymise') {
+    if (decision.kind === 'temporary-delete') {
+      await temporaryDeleteUser(decision.user.id, values.reason);
+      setSavedMessage(t('console.riderAdmin.moveToTemporaryDeletedSaved', { name }));
+    } else if (decision.kind === 'restore') {
+      await restoreTemporaryDeletedUser(decision.user.id, values.reason);
+      setSavedMessage(t('console.riderAdmin.restoreSaved', { name }));
+    } else if (decision.kind === 'permanent-delete') {
+      await permanentDeleteUser(decision.user.id, values.reason);
+      setSavedMessage(t('console.riderAdmin.permanentDeleteSaved', { name }));
+    } else if (decision.kind === 'anonymise') {
       await api.operations.adminAnonymiseUser({
         path: { id: decision.user.id },
         body: { reason: values.reason },
@@ -157,6 +204,7 @@ export function AdminUsers() {
     setDecision(null);
     setDetail(null);
     await reload();
+    await loadDeletionContext();
   };
 
   const countsLine = (counts: { total: number; open: number; delivered: number }) =>
@@ -235,6 +283,15 @@ export function AdminUsers() {
       <ul className="space-y-3">
         {(users ?? []).map((account) => {
           const actions = userActions(account, self?.id ?? null);
+          const isRider = account.role === 'rider';
+          const temporaryRow = isRider
+            ? temporaryDeleted.find((rider) => rider.userId === account.id)
+            : undefined;
+          const pendingRequest = isRider
+            ? deletionRequests.find((item) => item.riderUserId === account.id)
+            : undefined;
+          const moveBlockers =
+            pendingRequest === undefined ? [] : temporaryMoveBlockers(pendingRequest.blockers);
           const isDetail = detail !== null && detail.id === account.id;
           return (
             <li key={account.id} className="console-card p-5">
@@ -260,14 +317,18 @@ export function AdminUsers() {
                 </div>
                 <StatusBadge
                   tone={
-                    account.status === 'active'
-                      ? 'ok'
-                      : account.status === 'suspended'
-                        ? 'danger'
-                        : 'warn'
+                    temporaryRow !== undefined
+                      ? 'danger'
+                      : account.status === 'active'
+                        ? 'ok'
+                        : account.status === 'suspended'
+                          ? 'danger'
+                          : 'warn'
                   }
                 >
-                  {t(`console.admin.users.userStatus.${account.status}`)}
+                  {temporaryRow !== undefined
+                    ? t('console.riderAdmin.tabs.temporaryDeleted')
+                    : t(`console.admin.users.userStatus.${account.status}`)}
                 </StatusBadge>
               </div>
 
@@ -281,30 +342,100 @@ export function AdminUsers() {
                     else void openDetail(account.id);
                   }}
                 />
-                {actions.statusAction !== null ? (
-                  <ActionButton
-                    danger={actions.statusAction === 'suspend'}
-                    label={t(
-                      actions.statusAction === 'suspend'
-                        ? 'console.admin.users.suspend'
-                        : 'console.admin.users.reactivate',
-                    )}
-                    onClick={() =>
-                      setDecision({
-                        kind: actions.statusAction === 'suspend' ? 'suspend' : 'reactivate',
-                        user: account,
-                      })
-                    }
-                  />
-                ) : null}
-                {actions.canAnonymise ? (
-                  <ActionButton
-                    danger
-                    label={t('console.admin.users.anonymise')}
-                    onClick={() => setDecision({ kind: 'anonymise', user: account })}
-                  />
-                ) : null}
+                {temporaryRow !== undefined ? (
+                  <>
+                    <ActionButton
+                      label={t('console.riderAdmin.restore')}
+                      onClick={() =>
+                        setDecision({
+                          kind: 'restore',
+                          user: account,
+                          temporaryDeleted: temporaryRow,
+                        })
+                      }
+                    />
+                    <ActionButton
+                      danger
+                      label={t('console.riderAdmin.permanentDelete')}
+                      disabled={!canPermanentlyDelete(temporaryRow.blockers)}
+                      title={
+                        canPermanentlyDelete(temporaryRow.blockers)
+                          ? undefined
+                          : t('console.riderAdmin.permanentDeleteBlocked')
+                      }
+                      onClick={() =>
+                        setDecision({
+                          kind: 'permanent-delete',
+                          user: account,
+                          temporaryDeleted: temporaryRow,
+                        })
+                      }
+                    />
+                  </>
+                ) : (
+                  <>
+                    {actions.statusAction !== null ? (
+                      <ActionButton
+                        danger={actions.statusAction === 'suspend'}
+                        label={t(
+                          actions.statusAction === 'suspend'
+                            ? 'console.admin.users.suspend'
+                            : 'console.admin.users.reactivate',
+                        )}
+                        onClick={() =>
+                          setDecision({
+                            kind: actions.statusAction === 'suspend' ? 'suspend' : 'reactivate',
+                            user: account,
+                          })
+                        }
+                      />
+                    ) : null}
+                    {isRider && actions.canAnonymise ? (
+                      <ActionButton
+                        danger
+                        label={t('console.riderAdmin.moveToTemporaryDeleted')}
+                        disabled={moveBlockers.length > 0}
+                        title={
+                          moveBlockers.length > 0
+                            ? t('console.riderAdmin.deletionApproveBlocked')
+                            : undefined
+                        }
+                        onClick={() => setDecision({ kind: 'temporary-delete', user: account })}
+                      />
+                    ) : null}
+                    {!isRider && actions.canAnonymise ? (
+                      <ActionButton
+                        danger
+                        label={t('console.admin.users.anonymise')}
+                        onClick={() => setDecision({ kind: 'anonymise', user: account })}
+                      />
+                    ) : null}
+                  </>
+                )}
               </div>
+              {temporaryRow !== undefined ? (
+                <>
+                  <p className="mt-2 text-sm text-ink-muted">
+                    {t('console.riderAdmin.temporaryDeletedNote')}
+                  </p>
+                  <DeletionBlockerList blockers={temporaryRow.blockers} />
+                  {!canPermanentlyDelete(temporaryRow.blockers) ? (
+                    <p className="mt-2 text-sm font-medium text-accent-800">
+                      {t('console.riderAdmin.permanentDeleteBlocked')}
+                    </p>
+                  ) : null}
+                </>
+              ) : pendingRequest !== undefined ? (
+                <>
+                  <p className="mt-2 text-sm text-ink-muted">
+                    {t('console.riderAdmin.deletionPendingNote')}
+                  </p>
+                  <DeletionBlockerList
+                    blockers={moveBlockers}
+                    title={t('console.riderAdmin.deletionMoveBlockersTitle')}
+                  />
+                </>
+              ) : null}
               {actions.protectedAccount ? (
                 <p className="mt-2 text-sm text-ink-muted">
                   {t('console.admin.users.protectedNote')}
@@ -316,29 +447,57 @@ export function AdminUsers() {
                   title={t(
                     decision.kind === 'anonymise'
                       ? 'console.admin.users.anonymiseTitle'
-                      : decision.kind === 'suspend'
-                        ? 'console.admin.users.confirmSuspendTitle'
-                        : 'console.admin.users.confirmReactivateTitle',
+                      : decision.kind === 'temporary-delete'
+                        ? 'console.riderAdmin.moveToTemporaryDeletedTitle'
+                        : decision.kind === 'restore'
+                          ? 'console.riderAdmin.restoreTitle'
+                          : decision.kind === 'permanent-delete'
+                            ? 'console.riderAdmin.permanentDeleteTitle'
+                            : decision.kind === 'suspend'
+                              ? 'console.admin.users.confirmSuspendTitle'
+                              : 'console.admin.users.confirmReactivateTitle',
                     { name: account.fullName },
                   )}
                   help={t(
                     decision.kind === 'anonymise'
                       ? 'console.admin.users.anonymiseHelp'
-                      : decision.kind === 'suspend'
-                        ? 'console.admin.users.confirmSuspendHelp'
-                        : 'console.admin.users.confirmReactivateHelp',
+                      : decision.kind === 'temporary-delete'
+                        ? 'console.riderAdmin.moveToTemporaryDeletedHelp'
+                        : decision.kind === 'restore'
+                          ? 'console.riderAdmin.restoreHelp'
+                          : decision.kind === 'permanent-delete'
+                            ? 'console.riderAdmin.permanentDeleteHelp'
+                            : decision.kind === 'suspend'
+                              ? 'console.admin.users.confirmSuspendHelp'
+                              : 'console.admin.users.confirmReactivateHelp',
                   )}
                   confirmLabel={t(
                     decision.kind === 'anonymise'
                       ? 'console.admin.users.anonymiseConfirm'
-                      : decision.kind === 'suspend'
-                        ? 'console.admin.users.suspend'
-                        : 'console.admin.users.reactivate',
+                      : decision.kind === 'temporary-delete'
+                        ? 'console.riderAdmin.moveToTemporaryDeleted'
+                        : decision.kind === 'restore'
+                          ? 'console.riderAdmin.restore'
+                          : decision.kind === 'permanent-delete'
+                            ? 'console.riderAdmin.permanentDelete'
+                            : decision.kind === 'suspend'
+                              ? 'console.admin.users.suspend'
+                              : 'console.admin.users.reactivate',
                   )}
-                  danger={decision.kind !== 'reactivate'}
-                  reason="required"
+                  danger={decision.kind !== 'reactivate' && decision.kind !== 'restore'}
+                  reason={
+                    decision.kind === 'temporary-delete' || decision.kind === 'restore'
+                      ? 'optional'
+                      : 'required'
+                  }
+                  confirmDisabled={
+                    (decision.kind === 'temporary-delete' && moveBlockers.length > 0) ||
+                    (decision.kind === 'permanent-delete' &&
+                      decision.temporaryDeleted !== undefined &&
+                      !canPermanentlyDelete(decision.temporaryDeleted.blockers))
+                  }
                   typeToConfirm={
-                    decision.kind === 'anonymise'
+                    decision.kind === 'anonymise' || decision.kind === 'permanent-delete'
                       ? {
                           label: t('console.admin.users.anonymiseTypeLabel', {
                             name: account.fullName,

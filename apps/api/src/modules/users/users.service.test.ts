@@ -32,6 +32,9 @@ function userRow(overrides: Partial<UserRow> = {}): UserRow {
     status: 'active',
     preferred_language: 'ne',
     phone_verified_at: new Date('2026-01-01T00:00:00Z'),
+    temporary_deleted_at: null,
+    temporary_deleted_by: null,
+    temporary_deleted_reason: null,
     ...overrides,
   };
 }
@@ -40,7 +43,8 @@ interface Fakes {
   service: UsersService;
   updateProfile: ReturnType<typeof vi.fn>;
   anonymise: ReturnType<typeof vi.fn>;
-  scrubRider: ReturnType<typeof vi.fn>;
+  insertDeletionRequest: ReturnType<typeof vi.fn>;
+  cancelPendingDeletionRequest: ReturnType<typeof vi.fn>;
   scrubAddresses: ReturnType<typeof vi.fn>;
   deleteDeviceTokens: ReturnType<typeof vi.fn>;
   deleteNotifications: ReturnType<typeof vi.fn>;
@@ -57,13 +61,8 @@ function build(
     current?: UserRow | null;
     activeOrders?: boolean;
     moneyBlockers?: { pendingRefunds: number; openReturns: number };
-    riderBlockers?: {
-      activeDeliveries: number;
-      reservedPackages: number;
-      unpaidEarnings: number;
-      openPayouts: number;
-      codOutstanding: string;
-    };
+    pendingRequest?: object | null;
+    latestRequest?: object | null;
     txFails?: boolean;
   } = {},
 ): Fakes {
@@ -96,17 +95,24 @@ function build(
     order.push('anonymise');
     return true;
   });
-  const scrubRider = vi.fn(async () => {
-    order.push('scrubRider');
-    return {
-      riderScrubbed: true,
-      riderDocumentsRemoved: 3,
-      assignmentsCancelled: 1,
-      otpCodesRemoved: 2,
-      mfaRemoved: false,
-      recoveryCodesRemoved: 0,
-    };
+  const requestRow = {
+    id: '22222222-2222-4222-8222-222222222222',
+    rider_user_id: CALLER.id,
+    reason: 'Leaving',
+    status: 'pending',
+    reviewed_by: null,
+    review_reason: null,
+    reviewed_at: null,
+    created_at: new Date('2026-12-26T00:00:00.000Z'),
+    updated_at: new Date('2026-12-26T00:00:00.000Z'),
+  };
+  const insertDeletionRequest = vi.fn(async () => {
+    order.push('insertDeletionRequest');
+    return requestRow;
   });
+  const cancelPendingDeletionRequest = vi.fn(async () =>
+    options.pendingRequest === null ? null : { ...requestRow, status: 'cancelled' },
+  );
   const scrubAddresses = vi.fn(async () => {
     order.push('scrubAddresses');
     return 2;
@@ -130,15 +136,10 @@ function build(
     hasActiveOrders: async () => options.activeOrders ?? false,
     deletionMoneyBlockers: async () =>
       options.moneyBlockers ?? { pendingRefunds: 0, openReturns: 0 },
-    riderDeletionBlockers: async () =>
-      options.riderBlockers ?? {
-        activeDeliveries: 0,
-        reservedPackages: 0,
-        unpaidEarnings: 0,
-        openPayouts: 0,
-        codOutstanding: '0.00',
-      },
-    scrubRiderForDeletion: scrubRider,
+    findPendingDeletionRequest: async () => options.pendingRequest ?? null,
+    findLatestDeletionRequest: async () => options.latestRequest ?? null,
+    insertDeletionRequest,
+    cancelPendingDeletionRequest,
     anonymiseForDeletion: anonymise,
     scrubAddressesForDeletion: scrubAddresses,
     deleteDeviceTokens,
@@ -168,7 +169,8 @@ function build(
     service: new UsersService(db, repo, sessions, audit),
     updateProfile,
     anonymise,
-    scrubRider,
+    insertDeletionRequest,
+    cancelPendingDeletionRequest,
     scrubAddresses,
     deleteDeviceTokens,
     deleteNotifications,
@@ -249,8 +251,8 @@ describe('UsersService.updateProfile', () => {
 });
 
 describe('UsersService.deleteAccount', () => {
-  it('refuses owner/staff/admin before touching the database', async () => {
-    for (const role of ['store_owner', 'store_staff', 'admin'] as const) {
+  it('refuses rider/owner/staff/admin before touching the database', async () => {
+    for (const role of ['rider', 'store_owner', 'store_staff', 'admin'] as const) {
       const fakes = build();
       await expect(
         codeOf(fakes.service.deleteAccount({ ...CALLER, role }, { ip: null })),
@@ -315,82 +317,15 @@ describe('UsersService.deleteAccount', () => {
         ip: '203.0.113.9',
       }),
     );
-    expect(fakes.scrubRider).not.toHaveBeenCalled();
   });
 
-  it('blocks a rider on every open-work/money fact at once and scrubs nothing', async () => {
-    const fakes = build({
-      current: userRow({ role: 'rider' }),
-      riderBlockers: {
-        activeDeliveries: 1,
-        reservedPackages: 2,
-        unpaidEarnings: 3,
-        openPayouts: 1,
-        codOutstanding: '450.00',
-      },
-    });
-    const error = await fakes.service
-      .deleteAccount({ ...CALLER, role: 'rider' }, { ip: null })
-      .catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(AppError);
-    expect((error as AppError).code).toBe('ACCOUNT_ANONYMISATION_BLOCKED');
-    expect((error as AppError).params?.blockers).toBe(
-      'active_delivery,reserved_package,unpaid_earnings,open_payout,cod_outstanding',
+  it('refuses a rider even when the token claims customer but the row is rider', async () => {
+    const fakes = build({ current: userRow({ role: 'rider' }) });
+    await expect(codeOf(fakes.service.deleteAccount(CALLER, { ip: null }))).resolves.toBe(
+      'FORBIDDEN',
     );
-    expect((error as AppError).params?.fields).toEqual([
-      { field: 'blockers.active_delivery', rule: 'anonymisation_blocked' },
-      { field: 'blockers.reserved_package', rule: 'anonymisation_blocked' },
-      { field: 'blockers.unpaid_earnings', rule: 'anonymisation_blocked' },
-      { field: 'blockers.open_payout', rule: 'anonymisation_blocked' },
-      { field: 'blockers.cod_outstanding', rule: 'anonymisation_blocked' },
-    ]);
-    expect(fakes.scrubRider).not.toHaveBeenCalled();
     expect(fakes.anonymise).not.toHaveBeenCalled();
     expect(fakes.denySessions).not.toHaveBeenCalled();
-  });
-
-  it('deletes a clear rider: KYC scrub first, then anonymise/revoke/audit, deny after commit', async () => {
-    const fakes = build({ current: userRow({ role: 'rider' }) });
-    await fakes.service.deleteAccount({ ...CALLER, role: 'rider' }, { ip: '203.0.113.9' });
-
-    expect(fakes.scrubRider).toHaveBeenCalledWith(expect.anything(), CALLER.id, '+9779812345678');
-    expect(fakes.order).toEqual([
-      'scrubRider',
-      'anonymise',
-      'scrubAddresses',
-      'deleteDeviceTokens',
-      'deleteNotifications',
-      'deleteFavorites',
-      'revokeInTx',
-      'audit',
-      'commit',
-      'denySessions',
-    ]);
-    expect(fakes.denySessions).toHaveBeenCalledWith(['family-1', 'family-2']);
-    expect(fakes.auditRecord).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        actorUserId: CALLER.id,
-        action: 'user.delete_account',
-        entityType: 'user',
-        entityId: CALLER.id,
-        data: {
-          role: 'rider',
-          riderScrubbed: true,
-          riderDocumentsRemoved: 3,
-          assignmentsCancelled: 1,
-          otpCodesRemoved: 2,
-          mfaRemoved: false,
-          recoveryCodesRemoved: 0,
-          deletedAddresses: 2,
-          deletedDeviceTokens: 1,
-          deletedNotifications: 5,
-          deletedFavorites: 2,
-          revokedTokens: 3,
-        },
-        ip: '203.0.113.9',
-      }),
-    );
   });
 
   it('never deny-lists when the transaction fails', async () => {
@@ -399,5 +334,115 @@ describe('UsersService.deleteAccount', () => {
       'commit failed',
     );
     expect(fakes.denySessions).not.toHaveBeenCalled();
+  });
+});
+
+describe('UsersService rider deletion requests (0035)', () => {
+  const RIDER = { ...CALLER, role: 'rider' as const };
+
+  it('creates a pending request and audits without the free-text reason', async () => {
+    const fakes = build({ current: userRow({ role: 'rider' }) });
+    const created = await fakes.service.createDeletionRequest(
+      RIDER,
+      { reason: 'Leaving' },
+      { ip: '203.0.113.9' },
+    );
+    expect(created).toEqual({
+      id: '22222222-2222-4222-8222-222222222222',
+      status: 'pending',
+      reason: 'Leaving',
+      createdAt: '2026-12-26T00:00:00.000Z',
+    });
+    expect(fakes.insertDeletionRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      CALLER.id,
+      'Leaving',
+    );
+    const auditArg = JSON.stringify(fakes.auditRecord.mock.calls[0]?.[1]);
+    expect(auditArg).toContain('rider.deletion_request');
+    expect(auditArg).not.toContain('Leaving');
+  });
+
+  it('is idempotent: a repeat ask returns the existing pending request, writes nothing', async () => {
+    const existing = {
+      id: '33333333-3333-4333-8333-333333333333',
+      rider_user_id: CALLER.id,
+      reason: 'First reason',
+      status: 'pending',
+      reviewed_by: null,
+      review_reason: null,
+      reviewed_at: null,
+      created_at: new Date('2026-12-25T00:00:00.000Z'),
+      updated_at: new Date('2026-12-25T00:00:00.000Z'),
+    };
+    const fakes = build({ current: userRow({ role: 'rider' }), pendingRequest: existing });
+    const created = await fakes.service.createDeletionRequest(
+      RIDER,
+      { reason: 'Second reason' },
+      { ip: null },
+    );
+    expect(created).toEqual({
+      id: existing.id,
+      status: 'pending',
+      reason: 'First reason',
+      createdAt: '2026-12-25T00:00:00.000Z',
+    });
+    expect(fakes.insertDeletionRequest).not.toHaveBeenCalled();
+    expect(fakes.auditRecord).not.toHaveBeenCalled();
+  });
+
+  it('refuses non-riders on every request operation', async () => {
+    const fakes = build();
+    await expect(
+      codeOf(fakes.service.createDeletionRequest(CALLER, {}, { ip: null })),
+    ).resolves.toBe('FORBIDDEN');
+    await expect(codeOf(fakes.service.getDeletionRequest(CALLER))).resolves.toBe('FORBIDDEN');
+    await expect(codeOf(fakes.service.cancelDeletionRequest(CALLER, { ip: null }))).resolves.toBe(
+      'FORBIDDEN',
+    );
+    expect(fakes.txActors).toEqual([]);
+  });
+
+  it('returns the latest request or null', async () => {
+    const none = build({ current: userRow({ role: 'rider' }) });
+    await expect(none.service.getDeletionRequest(RIDER)).resolves.toEqual({ request: null });
+
+    const rejected = {
+      id: '44444444-4444-4444-8444-444444444444',
+      rider_user_id: CALLER.id,
+      reason: null,
+      status: 'rejected',
+      reviewed_by: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      review_reason: 'COD still outstanding',
+      reviewed_at: new Date('2026-12-26T01:00:00.000Z'),
+      created_at: new Date('2026-12-25T00:00:00.000Z'),
+      updated_at: new Date('2026-12-26T01:00:00.000Z'),
+    };
+    const fakes = build({ current: userRow({ role: 'rider' }), latestRequest: rejected });
+    await expect(fakes.service.getDeletionRequest(RIDER)).resolves.toEqual({
+      request: {
+        id: rejected.id,
+        status: 'rejected',
+        reason: null,
+        createdAt: '2026-12-25T00:00:00.000Z',
+        reviewedAt: '2026-12-26T01:00:00.000Z',
+        reviewReason: 'COD still outstanding',
+      },
+    });
+  });
+
+  it('cancels a pending request, and 404s when none is pending', async () => {
+    const fakes = build({ current: userRow({ role: 'rider' }) });
+    await fakes.service.cancelDeletionRequest(RIDER, { ip: null });
+    expect(fakes.cancelPendingDeletionRequest).toHaveBeenCalledWith(expect.anything(), CALLER.id);
+    expect(JSON.stringify(fakes.auditRecord.mock.calls[0]?.[1])).toContain(
+      'rider.deletion_request_cancel',
+    );
+
+    const none = build({ current: userRow({ role: 'rider' }), pendingRequest: null });
+    // pendingRequest null also drives the cancel fake to null.
+    await expect(codeOf(none.service.cancelDeletionRequest(RIDER, { ip: null }))).resolves.toBe(
+      'NOT_FOUND',
+    );
   });
 });

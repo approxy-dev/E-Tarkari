@@ -24,10 +24,18 @@ import { clientIp } from '../../common/util/ip.js';
 import { ZodValidationPipe } from '../../common/validation/zod-validation.pipe.js';
 import {
   AdminAnonymiseUserBodySchema,
+  AdminPermanentDeleteBodySchema,
+  AdminRestoreTemporaryDeleteBodySchema,
+  AdminTemporaryDeleteBodySchema,
   AdminUserListQuerySchema,
   AdminUserStatusBodySchema,
   type AdminAnonymiseUserBody,
   type AdminAnonymiseUserResponse,
+  type AdminPermanentDeleteBody,
+  type AdminRestoreTemporaryDeleteBody,
+  type AdminRestoreTemporaryDeleteResponse,
+  type AdminTemporaryDeleteBody,
+  type AdminTemporaryDeleteResponse,
   type AdminUserDetail,
   type AdminUserListQuery,
   type AdminUserStatusBody,
@@ -37,8 +45,9 @@ import {
 import { AdminUsersService } from './admin-users.service.js';
 
 /**
- * `/admin/users` (T2.15 status, T7.01 list/detail/anonymise).
- * Admin-only at the class level. Unsafe methods carry
+ * `/admin/users` (T2.15 status, T7.01 list/detail/anonymise,
+ * 0035 two-stage rider deletion). Admin-only at the class
+ * level. Unsafe methods carry
  * `CsrfGuard`: the admin console authenticates by cookie, so a
  * cross-site form must not be able to suspend or anonymise
  * accounts with the admin's browser. Reads share the
@@ -88,5 +97,49 @@ export class AdminUsersController {
     @Req() request: Request,
   ): Promise<AdminAnonymiseUserResponse> {
     return this.adminUsers.anonymise(caller, id, body, { ip: clientIp(request) });
+  }
+
+  @Post(':id/temporary-delete')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.adminUserMutations)
+  temporaryDelete(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(AdminTemporaryDeleteBodySchema))
+    body: AdminTemporaryDeleteBody,
+    @Req() request: Request,
+  ): Promise<AdminTemporaryDeleteResponse> {
+    return this.adminUsers.temporaryDelete(caller, id, body, { ip: clientIp(request) });
+  }
+
+  @Post(':id/restore-temporary-delete')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.adminUserMutations)
+  restoreTemporaryDelete(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(AdminRestoreTemporaryDeleteBodySchema))
+    body: AdminRestoreTemporaryDeleteBody,
+    @Req() request: Request,
+  ): Promise<AdminRestoreTemporaryDeleteResponse> {
+    return this.adminUsers.restoreTemporaryDelete(caller, id, body, {
+      ip: clientIp(request),
+    });
+  }
+
+  @Post(':id/permanent-delete')
+  @HttpCode(200)
+  @UseGuards(CsrfGuard)
+  @RateLimit(RATE_LIMITS.adminUserMutations)
+  permanentDelete(
+    @CurrentUser() caller: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(AdminPermanentDeleteBodySchema))
+    body: AdminPermanentDeleteBody,
+    @Req() request: Request,
+  ): Promise<AdminAnonymiseUserResponse> {
+    return this.adminUsers.permanentDelete(caller, id, body, { ip: clientIp(request) });
   }
 }

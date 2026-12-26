@@ -675,3 +675,24 @@ describe('claim', () => {
     expect(auditEvents).toHaveLength(0);
   });
 });
+
+describe('temporary-deleted rider (0035)', () => {
+  const trashed = () => riderRow({ status: 'offline', temporary_deleted: true });
+
+  it('is excluded from assignment lists and refused available-orders/claim', async () => {
+    const { service, repo } = harness({ rider: trashed() });
+    await expect(service.listMine(RIDER_USER)).resolves.toEqual({ items: [] });
+    expect(repo.listOffers).not.toHaveBeenCalled();
+    expect((await codeOf(service.listAvailable(RIDER_USER, {}))).code).toBe('ACCOUNT_SUSPENDED');
+    expect((await codeOf(service.claim(RIDER_USER, ORDER_ID))).code).toBe('ACCOUNT_SUSPENDED');
+    expect(repo.insertAccepted).not.toHaveBeenCalled();
+  });
+
+  it('cannot be admin-assigned (restore first)', async () => {
+    const { service, repo } = harness({ rider: trashed() });
+    expect((await codeOf(service.adminAssign(ADMIN, ORDER_ID, { riderId: RIDER_ID }))).code).toBe(
+      'ACCOUNT_STATUS_CONFLICT',
+    );
+    expect(repo.insertAccepted).not.toHaveBeenCalled();
+  });
+});

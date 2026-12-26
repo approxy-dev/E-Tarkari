@@ -1,7 +1,7 @@
 import { localizeDigits } from '@etarkari/shared/i18n';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Text } from './text';
+import { Text, TextInput } from './text';
 import {
   formatAccountDate,
   formatLedgerAmount,
@@ -10,23 +10,32 @@ import {
   type NotificationItem,
   type WalletLedgerEntry,
 } from '../lib/account';
-import { getApiClient } from '../lib/api';
 import { useApp } from '../lib/app-provider';
+import { useConnectivity } from '../lib/connectivity-provider';
+import {
+  cancelDeletionRequest,
+  canRequestDeletion,
+  deletionRequestPhase,
+  fetchMyDeletionRequest,
+  requestAccountDeletion,
+  type RiderDeletionRequest,
+} from '../lib/deletion-request';
+import { serverActionBlocked } from '../lib/offline';
 import { addressSummary, type Address } from '../lib/checkout';
 import { formatCardMoney } from '../lib/discovery';
 import { renderApiError } from '../lib/errors';
-import { theme, TOUCH_TARGET } from '../lib/theme';
+import { cardShadow, theme, TOUCH_TARGET } from '../lib/theme';
 import { Badge } from './discovery-ui';
-import { CheckRow } from './checkout-ui';
-import { ErrorBanner, InfoBanner, SecondaryButton } from './ui';
+import { ErrorBanner, InfoBanner, PrimaryButton, SecondaryButton } from './ui';
 
 /**
  * Account building blocks (T10.05): hub navigation rows, the
  * address card, wallet ledger row, notification row and the
- * account-deletion danger zone — the mobile counterpart of web
- * T8.07's account components. Brand palette, ≥48dp targets, a11y
- * labels/roles/state on every control; money is decimal strings
- * formatted by the shared formatter, figures always the server's.
+ * rider account-deletion REQUEST card (Boss policy: riders
+ * cannot self-delete; an admin reviews and deletes). Brand
+ * palette, ≥48dp targets, a11y labels/roles/state on every
+ * control; money is decimal strings formatted by the shared
+ * formatter, figures always the server's.
  */
 
 /** One hub/settings navigation row; the whole row is the target. */
@@ -252,107 +261,234 @@ export function NotificationRow({
 }
 
 /**
- * Rider account deletion danger zone, mirroring the customer flow:
- * rider consequences first, then an explicit acknowledge checkbox
- * before the destructive button arms, calling `DELETE /me`. On
- * success the local session is dropped (no logout call — the
- * server session is already gone) and the role guard lands on
- * login. NOTE (checked 2026-12-26): the API currently restricts
- * `DELETE /me` to the customer role, so a rider call answers 403;
- * that renders the honest support-contact message below instead
- * of a generic permission error, and this flow starts working
- * unchanged once the API admits riders.
+ * Rider account-deletion request card (Boss policy, 2026-12-26).
+ * There is deliberately NO self-delete action here: the rider
+ * sends a request (optional reason), an admin reviews it, and
+ * only the admin permanently deletes — blocked while COD cash
+ * remains with the rider or the rider is working, when temporary
+ * deactivation is the reversible alternative. Faces: no request
+ * (explain + request form), pending (status + cancel request),
+ * rejected (status + admin note + may request again), approved.
+ * Server actions are cleanly blocked while declared offline.
  */
-export function DangerZone() {
-  const { t, locale, clearSessionAfterDeletion } = useApp();
-  const [open, setOpen] = useState(false);
-  const [acknowledged, setAcknowledged] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+export function RiderDeletionRequestCard() {
+  const { t, locale } = useApp();
+  const { offline } = useConnectivity();
+  const [request, setRequest] = useState<RiderDeletionRequest | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState<'send' | 'cancel' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [deleted, setDeleted] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
 
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      setRequest(await fetchMyDeletionRequest());
+    } catch (caught) {
+      setLoadError(renderApiError(caught, locale).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [locale]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const phase = deletionRequestPhase(request);
   const consequences = [
-    t('mobile.riderDangerConsequenceProfile'),
-    t('mobile.riderDangerConsequenceWork'),
-    t('mobile.riderDangerConsequenceRecords'),
-    t('mobile.riderDangerConsequenceRejoin'),
+    t('mobile.riderDeletionConsequenceAdmin'),
+    t('mobile.riderDeletionConsequenceBlockers'),
+    t('mobile.riderDeletionConsequenceRecords'),
   ];
 
-  const deleteAccount = async () => {
-    if (!acknowledged || deleting) return;
-    setDeleting(true);
+  const send = async () => {
+    if (busy !== null) return;
+    if (serverActionBlocked(offline)) {
+      setError(t('mobile.offlineActionBlocked'));
+      return;
+    }
+    setBusy('send');
     setError(null);
+    setNotice(null);
     try {
-      await getApiClient().operations.deleteAccount();
-      setDeleted(true);
-      await clearSessionAfterDeletion();
+      const created = await requestAccountDeletion(reason);
+      setRequest(created);
+      setFormOpen(false);
+      setReason('');
+      setNotice(t('mobile.riderDeletionSent'));
+      if (created === null) await load();
     } catch (caught) {
-      const rendered = renderApiError(caught, locale);
-      setError(
-        rendered.code === 'FORBIDDEN' ? t('mobile.riderDangerUnavailable') : rendered.message,
-      );
-      setDeleting(false);
+      setError(renderApiError(caught, locale).message);
+    } finally {
+      setBusy(null);
     }
   };
 
-  if (deleted) return <InfoBanner message={t('web.account.danger.deleted')} />;
+  const cancel = async () => {
+    if (busy !== null) return;
+    if (serverActionBlocked(offline)) {
+      setError(t('mobile.offlineActionBlocked'));
+      return;
+    }
+    setBusy('cancel');
+    setError(null);
+    setNotice(null);
+    try {
+      await cancelDeletionRequest();
+      setRequest(null);
+      setConfirmingCancel(false);
+      setNotice(t('mobile.riderDeletionCancelled'));
+    } catch (caught) {
+      setError(renderApiError(caught, locale).message);
+    } finally {
+      setBusy(null);
+    }
+  };
 
   return (
-    <View style={styles.dangerZone}>
-      <Text style={styles.dangerTitle} accessibilityRole="header">
-        {t('web.account.danger.title')}
+    <View style={styles.deletionCard}>
+      <Text style={styles.deletionTitle} accessibilityRole="header">
+        {t('mobile.riderDeletionTitle')}
       </Text>
-      <Text style={styles.cardLine}>{t('mobile.riderDangerDescription')}</Text>
-      {consequences.map((line) => (
-        <Text key={line} style={styles.cardMuted}>
-          {'• '}
-          {line}
+      {notice !== null ? <InfoBanner message={notice} /> : null}
+      {loading ? (
+        <Text style={styles.cardMuted} accessibilityLiveRegion="polite">
+          {t('mobile.riderDeletionLoading')}
         </Text>
-      ))}
-      {!open ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('web.account.danger.start')}
-          onPress={() => setOpen(true)}
-          style={({ pressed }) => [styles.dangerButton, pressed && styles.dangerButtonPressed]}
-        >
-          <Text style={styles.dangerButtonText}>{t('web.account.danger.start')}</Text>
-        </Pressable>
-      ) : (
-        <View style={styles.dangerConfirm}>
-          <Text style={styles.cardLineStrong}>{t('web.account.danger.confirmTitle')}</Text>
-          <CheckRow
-            label={t('web.account.danger.acknowledge')}
-            checked={acknowledged}
-            disabled={deleting}
-            onPress={() => setAcknowledged(!acknowledged)}
-          />
-          {error !== null ? <ErrorBanner message={error} /> : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('web.account.danger.confirmButton')}
-            accessibilityState={{ disabled: !acknowledged || deleting, busy: deleting }}
-            disabled={!acknowledged || deleting}
-            onPress={() => void deleteAccount()}
-            style={({ pressed }) => [
-              styles.dangerFilled,
-              (!acknowledged || deleting) && styles.disabled,
-              pressed && acknowledged && !deleting && styles.dangerFilledPressed,
-            ]}
-          >
-            <Text style={styles.dangerFilledText}>
-              {deleting ? t('web.account.danger.deleting') : t('web.account.danger.confirmButton')}
+      ) : loadError !== null ? (
+        <View style={styles.deletionBlock}>
+          <ErrorBanner message={loadError} />
+          <SecondaryButton label={t('common.retry')} onPress={() => void load()} />
+        </View>
+      ) : phase === 'pending' && request !== null ? (
+        <View style={styles.deletionBlock}>
+          <View style={styles.cardTitleRow}>
+            <Text style={styles.cardLineStrong}>{t('mobile.riderDeletionPendingTitle')}</Text>
+            <Badge label={t('console.riderAdmin.deletionStatus.pending')} tone="orange" />
+          </View>
+          <Text style={styles.cardLine}>{t('mobile.riderDeletionPendingHelp')}</Text>
+          {request.createdAt !== '' ? (
+            <Text style={styles.cardMuted}>
+              {t('mobile.riderDeletionRequestedOn', {
+                date: formatAccountDate(request.createdAt, locale),
+              })}
             </Text>
-          </Pressable>
-          <SecondaryButton
-            label={t('common.cancel')}
-            disabled={deleting}
-            onPress={() => {
-              setOpen(false);
-              setAcknowledged(false);
-              setError(null);
-            }}
-          />
+          ) : null}
+          {request.reason !== null ? (
+            <Text style={styles.cardMuted}>
+              {t('mobile.riderDeletionYourReason', { reason: request.reason })}
+            </Text>
+          ) : null}
+          {error !== null ? <ErrorBanner message={error} /> : null}
+          {confirmingCancel ? (
+            <View style={styles.deletionBlock}>
+              <PrimaryButton
+                label={
+                  busy === 'cancel'
+                    ? t('mobile.riderDeletionCancelling')
+                    : t('mobile.riderDeletionCancelRequest')
+                }
+                busy={busy === 'cancel'}
+                disabled={busy !== null}
+                onPress={() => void cancel()}
+              />
+              <SecondaryButton
+                label={t('common.cancel')}
+                disabled={busy !== null}
+                onPress={() => setConfirmingCancel(false)}
+              />
+            </View>
+          ) : (
+            <SecondaryButton
+              label={t('mobile.riderDeletionCancelRequest')}
+              onPress={() => setConfirmingCancel(true)}
+            />
+          )}
+        </View>
+      ) : phase === 'approved' ? (
+        <View style={styles.deletionBlock}>
+          <View style={styles.cardTitleRow}>
+            <Text style={styles.cardLineStrong}>{t('mobile.riderDeletionApprovedTitle')}</Text>
+            <Badge label={t('console.riderAdmin.deletionStatus.approved')} tone="green" />
+          </View>
+          <Text style={styles.cardLine}>{t('mobile.riderDeletionApprovedHelp')}</Text>
+        </View>
+      ) : (
+        <View style={styles.deletionBlock}>
+          {phase === 'rejected' && request !== null ? (
+            <View style={styles.deletionBlock}>
+              <View style={styles.cardTitleRow}>
+                <Text style={styles.cardLineStrong}>{t('mobile.riderDeletionRejectedTitle')}</Text>
+                <Badge label={t('console.riderAdmin.deletionStatus.rejected')} tone="orange" />
+              </View>
+              <Text style={styles.cardLine}>{t('mobile.riderDeletionRejectedHelp')}</Text>
+              {request.rejectionReason !== null ? (
+                <Text style={styles.cardMuted}>
+                  {t('mobile.riderDeletionRejectedReason', { reason: request.rejectionReason })}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+          <Text style={styles.cardLine}>{t('mobile.riderDeletionDescription')}</Text>
+          {consequences.map((line) => (
+            <Text key={line} style={styles.cardMuted}>
+              {'• '}
+              {line}
+            </Text>
+          ))}
+          {error !== null ? <ErrorBanner message={error} /> : null}
+          {!formOpen ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('mobile.riderDeletionStart')}
+              disabled={!canRequestDeletion(request)}
+              onPress={() => setFormOpen(true)}
+              style={({ pressed }) => [styles.dangerButton, pressed && styles.dangerButtonPressed]}
+            >
+              <Text style={styles.dangerButtonText}>{t('mobile.riderDeletionStart')}</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.deletionBlock}>
+              <Text style={styles.cardLineStrong}>{t('mobile.riderDeletionConfirmTitle')}</Text>
+              <Text style={styles.cardLine}>{t('mobile.riderDeletionConfirmHelp')}</Text>
+              <Text style={styles.fieldLabel}>{t('mobile.riderDeletionReasonLabel')}</Text>
+              <TextInput
+                value={reason}
+                onChangeText={setReason}
+                placeholder={t('mobile.riderDeletionReasonPlaceholder')}
+                placeholderTextColor={theme.muted}
+                accessibilityLabel={t('mobile.riderDeletionReasonLabel')}
+                multiline
+                maxLength={500}
+                editable={busy === null}
+                style={styles.reasonInput}
+              />
+              <PrimaryButton
+                label={
+                  busy === 'send'
+                    ? t('mobile.riderDeletionSending')
+                    : t('mobile.riderDeletionConfirmButton')
+                }
+                busy={busy === 'send'}
+                disabled={busy !== null}
+                onPress={() => void send()}
+              />
+              <SecondaryButton
+                label={t('common.cancel')}
+                disabled={busy !== null}
+                onPress={() => {
+                  setFormOpen(false);
+                  setError(null);
+                }}
+              />
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -442,25 +578,29 @@ const styles = StyleSheet.create({
   notificationMain: { gap: 4, borderRadius: 8, paddingVertical: 2 },
   notificationTitle: { fontSize: 16, fontWeight: '600', color: theme.ink, flexShrink: 1 },
   notificationTitleUnread: { fontWeight: '700', color: theme.deep },
-  dangerZone: {
-    backgroundColor: '#FDECEA',
-    borderColor: theme.danger,
+  deletionCard: {
+    backgroundColor: theme.card,
+    borderColor: theme.border,
     borderWidth: 1,
     borderRadius: 16,
     padding: 16,
     gap: 8,
+    ...cardShadow,
   },
-  dangerTitle: { fontSize: 18, fontWeight: '700', color: theme.danger },
-  dangerConfirm: { gap: 12, marginTop: 4 },
-  dangerFilled: {
-    minHeight: TOUCH_TARGET,
+  deletionTitle: { fontSize: 18, fontWeight: '700', color: theme.ink },
+  deletionBlock: { gap: 10, marginTop: 4 },
+  fieldLabel: { fontSize: 15, fontWeight: '600', color: theme.ink },
+  reasonInput: {
+    minHeight: 84,
+    borderWidth: 1.5,
+    borderColor: theme.border,
     borderRadius: 12,
-    backgroundColor: theme.danger,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 20,
+    backgroundColor: theme.card,
+    color: theme.ink,
+    fontSize: 16,
+    lineHeight: 22,
+    paddingHorizontal: 14,
     paddingVertical: 12,
+    textAlignVertical: 'top',
   },
-  dangerFilledPressed: { opacity: 0.85 },
-  dangerFilledText: { color: theme.onPrimary, fontSize: 17, fontWeight: '600' },
 });

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { TERMINAL_ORDER_STATUSES, type AccountStatus, type UserRole } from '@etarkari/shared/enums';
 import { DbService, type Row, type TxClient } from '../../db/db.service.js';
+import type { RiderDeletionRequestRow } from '../users/users.repository.js';
 import type { AdminUserSearch, AnonymisationFacts } from './admin-users.rules.js';
 
 /**
@@ -57,6 +58,24 @@ export interface AdminUserDetailRow extends Row {
   created_at: Date;
   last_login_at: Date | null;
   wallet_balance: string;
+  temporary_deleted_at: Date | null;
+  temporary_deleted_reason: string | null;
+}
+
+/** One rider in the Temporary Deleted section (phone masked upstream). */
+export interface TemporaryDeletedRiderRow extends Row {
+  id: string;
+  full_name: string;
+  phone: string;
+  temporary_deleted_at: Date;
+  temporary_deleted_by: string;
+  temporary_deleted_reason: string;
+}
+
+/** One deletion request as the admin queue reads it (phone masked upstream). */
+export interface AdminDeletionRequestRow extends RiderDeletionRequestRow {
+  rider_name: string;
+  rider_phone: string;
 }
 
 export interface OrderCountsRow extends Row {
@@ -146,6 +165,7 @@ export class AdminUsersRepository {
     return this.db.query<AdminUserListRow>(
       `SELECT ${LIST_COLUMNS} FROM users
         WHERE deleted_at IS NULL
+          AND temporary_deleted_at IS NULL
           AND ($1::user_role IS NULL OR role = $1)
           AND ($2::account_status IS NULL OR status = $2)
           AND ($3::text IS NULL
@@ -174,6 +194,7 @@ export class AdminUsersRepository {
       `SELECT u.id, u.role, u.full_name, u.phone, u.email, u.status,
               u.preferred_language, u.phone_verified_at, u.email_verified_at,
               u.created_at, u.last_login_at,
+              u.temporary_deleted_at, u.temporary_deleted_reason,
               COALESCE(w.balance, 0)::numeric(12,2)::text AS wallet_balance
          FROM users u
          LEFT JOIN wallets w ON w.user_id = u.id
@@ -261,19 +282,41 @@ export class AdminUsersRepository {
    * Money definitions follow the surfaces that own them:
    * unpaid earnings are `pending`/`approved` (the
    * `v_rider_balance` definition), COD outstanding is that
-   * view's figure, unsettled settlement is open batches plus
+   * view's figure, a reserved package is a live (unexpired)
+   * hold, `riderOnline` is `online`/`busy` (a working rider
+   * cannot be deleted — suspend is the reversible tool),
+   * unsettled settlement is open batches plus
    * delivered orders with no live payout item (the settlement
    * candidates definition, T6.09). Refunds/returns/payments
    * count in every capacity the account touches — its own
    * orders and its stores' orders — because either side
    * stranding a claim is the failure being prevented.
    */
-  async anonymisationFacts(client: TxClient, userId: string): Promise<AnonymisationFacts> {
+  async anonymisationFacts(
+    client: TxClient,
+    userId: string,
+    options: { lockRider?: boolean } = {},
+  ): Promise<AnonymisationFacts> {
+    // The rider row lock (the old rider self-delete pattern):
+    // reserve/confirm, delivery execution and payout requests
+    // lock that row before writing, so they serialise against
+    // this judgement instead of landing a reservation, earning
+    // or payout after the check — after the anonymisation
+    // transaction commits they re-read an offline, KYC-expired
+    // rider and refuse. Read-only callers (the admin deletion-
+    // request list computing blockers) pass `lockRider: false`:
+    // `FOR UPDATE` is refused inside a read-only transaction,
+    // and a list is a snapshot, not a judgement to act on.
+    if (options.lockRider ?? true) {
+      await client.query(`SELECT id FROM riders WHERE user_id = $1 FOR UPDATE`, [userId]);
+    }
     const { rows } = await client.query<
       Row & {
         open_customer_orders: number;
         open_store_orders: number;
         active_deliveries: number;
+        reserved_packages: number;
+        rider_online: boolean;
         unpaid_earnings: number;
         open_payouts: number;
         cod_outstanding: string;
@@ -300,6 +343,13 @@ export class AdminUsersRepository {
            WHERE rider_id IN (SELECT id FROM rider)
              AND status NOT IN ($2, $3, $4))
            AS active_deliveries,
+         (SELECT count(*)::int FROM package_reservations
+           WHERE rider_id IN (SELECT id FROM rider)
+             AND status = 'reserved' AND expires_at > now())
+           AS reserved_packages,
+         EXISTS (SELECT 1 FROM riders
+                  WHERE user_id = $1 AND status IN ('online', 'busy'))
+           AS rider_online,
          (SELECT count(*)::int FROM rider_earnings
            WHERE rider_id IN (SELECT id FROM rider)
              AND status IN ('pending', 'approved'))
@@ -346,6 +396,8 @@ export class AdminUsersRepository {
       openCustomerOrders: row.open_customer_orders,
       openStoreOrders: row.open_store_orders,
       activeDeliveries: row.active_deliveries,
+      reservedPackages: row.reserved_packages,
+      riderOnline: row.rider_online,
       unpaidEarnings: row.unpaid_earnings,
       openPayouts: row.open_payouts,
       codOutstanding: row.cod_outstanding,
@@ -512,6 +564,117 @@ export class AdminUsersRepository {
   }
 
   /**
+   * The admin deletion-request queue (0035): newest first,
+   * optionally one status, capped — a support queue worked by
+   * hand, not an export. The rider's name/phone ride along (the
+   * service masks the phone); after an approval the user row is
+   * anonymised, so an approved row reads "Deleted user" with the
+   * sentinel phone — the request history survives the erasure
+   * without retaining the identity.
+   */
+  async listDeletionRequests(
+    status: string | undefined,
+    limit: number,
+  ): Promise<AdminDeletionRequestRow[]> {
+    return this.db.query<AdminDeletionRequestRow>(
+      `SELECT r.id, r.rider_user_id, r.reason, r.status, r.reviewed_by,
+              r.review_reason, r.reviewed_at, r.created_at, r.updated_at,
+              u.full_name AS rider_name, u.phone AS rider_phone
+         FROM rider_deletion_requests r
+         JOIN users u ON u.id = r.rider_user_id
+        WHERE ($1::text IS NULL OR r.status = $1)
+        ORDER BY r.created_at DESC, r.id DESC
+        LIMIT $2`,
+      [status ?? null, limit],
+    );
+  }
+
+  /**
+   * One deletion request, locked for the caller's transaction —
+   * approve/reject serialise against each other and against the
+   * rider cancelling, so a request is decided exactly once.
+   */
+  async lockDeletionRequest(
+    client: TxClient,
+    requestId: string,
+  ): Promise<RiderDeletionRequestRow | null> {
+    const { rows } = await client.query<RiderDeletionRequestRow>(
+      `SELECT id, rider_user_id, reason, status, reviewed_by, review_reason,
+              reviewed_at, created_at, updated_at
+         FROM rider_deletion_requests
+        WHERE id = $1
+        FOR UPDATE`,
+      [requestId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /**
+   * Records the admin decision on a pending request. The
+   * `status = 'pending'` guard is the database-side twin of the
+   * service check; null means it was already decided/cancelled.
+   */
+  async markDeletionRequestReviewed(
+    client: TxClient,
+    requestId: string,
+    decision: 'approved' | 'rejected',
+    reviewedBy: string,
+    reviewReason: string | null,
+  ): Promise<RiderDeletionRequestRow | null> {
+    const { rows } = await client.query<RiderDeletionRequestRow>(
+      `UPDATE rider_deletion_requests
+          SET status = $2, reviewed_by = $3, review_reason = $4,
+              reviewed_at = now()
+        WHERE id = $1 AND status = 'pending'
+        RETURNING id, rider_user_id, reason, status, reviewed_by,
+                  review_reason, reviewed_at, created_at, updated_at`,
+      [requestId, decision, reviewedBy, reviewReason],
+    );
+    return rows[0] ?? null;
+  }
+
+  /**
+   * The Temporary Deleted section (0035): trashed riders,
+   * newest first, capped like the deletion-request queue. The
+   * phone rides along for masking upstream; permanent blockers
+   * are computed by the service from `anonymisationFacts`.
+   */
+  async listTemporaryDeletedRiders(limit: number): Promise<TemporaryDeletedRiderRow[]> {
+    return this.db.query<TemporaryDeletedRiderRow>(
+      `SELECT id, full_name, phone, temporary_deleted_at,
+              temporary_deleted_by, temporary_deleted_reason
+         FROM users
+        WHERE role = 'rider'
+          AND deleted_at IS NULL
+          AND temporary_deleted_at IS NOT NULL
+        ORDER BY temporary_deleted_at DESC, id DESC
+        LIMIT $1`,
+      [limit],
+    );
+  }
+
+  /**
+   * Approves a still-pending deletion request as a side effect
+   * of permanent delete: the rider asked, the admin finished
+   * both stages — the request history must not stay pending
+   * against an anonymised account. Returns whether one flipped.
+   */
+  async approvePendingDeletionRequest(
+    client: TxClient,
+    riderUserId: string,
+    reviewedBy: string,
+  ): Promise<boolean> {
+    const { rows } = await client.query<{ id: string }>(
+      `UPDATE rider_deletion_requests
+          SET status = 'approved', reviewed_by = $2, reviewed_at = now()
+        WHERE rider_user_id = $1 AND status = 'pending'
+        RETURNING id`,
+      [riderUserId, reviewedBy],
+    );
+    return rows.length > 0;
+  }
+
+  /**
    * Anonymises the account row itself — the admin-mediated
    * counterpart of `UsersRepository.anonymiseForDeletion`, one
    * step stronger: the phone is sentinel-scrubbed too (customer
@@ -534,7 +697,10 @@ export class AdminUsersRepository {
               email_verified_at = NULL,
               failed_login_count = 0,
               locked_until = NULL,
-              last_login_at = NULL
+              last_login_at = NULL,
+              temporary_deleted_at = NULL,
+              temporary_deleted_by = NULL,
+              temporary_deleted_reason = NULL
         WHERE id = $1
           AND deleted_at IS NULL
         RETURNING id`,

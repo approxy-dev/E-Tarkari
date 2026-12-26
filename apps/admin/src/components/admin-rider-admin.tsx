@@ -44,6 +44,11 @@ import {
   primaryButtonClassName,
   secondaryButtonClassName,
 } from './auth-shell';
+import {
+  RiderAccountActions,
+  RiderDeletionRequestsSection,
+  TemporaryDeletedRidersSection,
+} from './admin-rider-deletion';
 import { useI18n } from './i18n-provider';
 import { useMoneyFormatters } from './money-shared';
 import { EmptyState, ErrorState, LoadingState } from './states';
@@ -61,8 +66,16 @@ import { SheetHeader, SheetPill, SheetStats } from './sheet-ui';
  * confirm and is held in component state for that view alone.
  */
 
-type Tab = 'riders' | 'kyc' | 'cod' | 'commission' | 'zones';
-const TABS: readonly Tab[] = ['riders', 'kyc', 'cod', 'commission', 'zones'];
+type Tab = 'riders' | 'kyc' | 'cod' | 'commission' | 'zones' | 'deletion' | 'temporaryDeleted';
+const TABS: readonly Tab[] = [
+  'riders',
+  'kyc',
+  'cod',
+  'commission',
+  'zones',
+  'deletion',
+  'temporaryDeleted',
+];
 
 function useAgeLabel() {
   const { t } = useI18n();
@@ -507,6 +520,8 @@ function RiderDetail({
           },
         ]}
       />
+
+      <RiderAccountActions rider={rider} onMovedToTemporaryDeleted={onChanged} />
 
       {detailTab === 'overview' ? (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
@@ -1273,7 +1288,14 @@ export function AdminRiderAdmin() {
   }, [codOverdueOnly, kycStatus, locale, query, riderStatus, tab]);
 
   useEffect(() => {
-    if (!allowed || tab === 'cod' || tab === 'commission') return;
+    if (
+      !allowed ||
+      tab === 'cod' ||
+      tab === 'commission' ||
+      tab === 'deletion' ||
+      tab === 'temporaryDeleted'
+    )
+      return;
     void load();
   }, [allowed, load, tab]);
 
@@ -1369,7 +1391,11 @@ export function AdminRiderAdmin() {
         ))}
       </nav>
       <SavedNote show={saved !== null} message={saved ?? ''} />
-      {tab === 'cod' ? (
+      {tab === 'deletion' ? (
+        <RiderDeletionRequestsSection />
+      ) : tab === 'temporaryDeleted' ? (
+        <TemporaryDeletedRidersSection />
+      ) : tab === 'cod' ? (
         <CodDepositsTab />
       ) : tab === 'commission' ? (
         <CommissionTab />

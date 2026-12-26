@@ -118,7 +118,12 @@ export class SessionService {
   async issue(userId: string, context: SessionContext, familyId?: string): Promise<TokenPair> {
     const { pair } = await this.db.withTx(userId, async (client) => {
       const account = await this.repo.findAccount(client, userId);
-      if (account === null || account.deleted_at !== null || account.status !== 'active') {
+      if (
+        account === null ||
+        account.deleted_at !== null ||
+        account.status !== 'active' ||
+        account.temporary_deleted_at != null
+      ) {
         // Logged with the actual reason: "the app says my account is unavailable"
         // is answered differently for suspended than for deleted.
         const status = account === null || account.deleted_at !== null ? 'deleted' : account.status;
@@ -224,7 +229,12 @@ export class SessionService {
         return { kind: 'invalid' } satisfies RotateOutcome;
       }
 
-      if (account === null || account.deleted_at !== null || account.status !== 'active') {
+      if (
+        account === null ||
+        account.deleted_at !== null ||
+        account.status !== 'active' ||
+        account.temporary_deleted_at != null
+      ) {
         // The session is valid but the account is not. Kill the family rather
         // than leaving a chain that can never succeed, and say so plainly: the
         // client's only useful next step is to log in again.

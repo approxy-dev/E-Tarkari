@@ -49,6 +49,8 @@ export interface DispatchRiderRow extends Row {
   location_updated_at: Date | null;
   /** Whether a pin exists at all (the pin itself never leaves SQL). */
   has_location: boolean;
+  /** Stage-1 deletion marker on the account (0035); optional for test fakes. */
+  temporary_deleted?: boolean;
 }
 
 /** One candidate rider, nearest first; the row is locked. */
@@ -188,7 +190,8 @@ export class DispatchRepository {
    *
    * A candidate is KYC-approved with an unexpired licence (the
    * T6.03 line: expiry on/before today is already unusable),
-   * `online`, holding a pin no older than the staleness cutoff,
+   * `online` on an active, non-temporary-deleted account (0035),
+   * holding a pin no older than the staleness cutoff,
    * within the radius of the store (`ST_DWithin` on geography,
    * served by `idx_riders_online_location`), carrying no active
    * delivery (the `busy` status is the judge; the order check
@@ -215,6 +218,11 @@ export class DispatchRepository {
          JOIN riders r
            ON r.kyc_status = 'approved'
           AND r.status = 'online'
+         JOIN users u
+           ON u.id = r.user_id
+          AND u.status = 'active'
+          AND u.deleted_at IS NULL
+          AND u.temporary_deleted_at IS NULL
           AND r.license_expiry > $4::date
           AND r.current_location IS NOT NULL
           AND r.location_updated_at >= $3
@@ -294,7 +302,11 @@ export class DispatchRepository {
       `SELECT id, user_id, kyc_status, status,
               license_expiry::text AS license_expiry,
               location_updated_at,
-              (current_location IS NOT NULL) AS has_location
+              (current_location IS NOT NULL) AS has_location,
+              EXISTS (SELECT 1 FROM users u
+                       WHERE u.id = riders.user_id
+                         AND u.temporary_deleted_at IS NOT NULL)
+                AS temporary_deleted
          FROM riders WHERE user_id = $1${forUpdate ? ' FOR UPDATE' : ''}`,
       [userId],
     );
@@ -311,7 +323,11 @@ export class DispatchRepository {
       `SELECT id, user_id, kyc_status, status,
               license_expiry::text AS license_expiry,
               location_updated_at,
-              (current_location IS NOT NULL) AS has_location
+              (current_location IS NOT NULL) AS has_location,
+              EXISTS (SELECT 1 FROM users u
+                       WHERE u.id = riders.user_id
+                         AND u.temporary_deleted_at IS NOT NULL)
+                AS temporary_deleted
          FROM riders WHERE id = $1${forUpdate ? ' FOR UPDATE' : ''}`,
       [riderId],
     );

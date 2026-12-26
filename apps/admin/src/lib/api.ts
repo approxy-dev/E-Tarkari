@@ -1,4 +1,5 @@
 import {
+  ApiClientError,
   createApiClient,
   normalizeApiBaseUrl,
   sessionAwareFetch,
@@ -7,6 +8,7 @@ import {
   type ApiFetch,
   type SessionFetchHooks,
 } from '@etarkari/api-client';
+import { isErrorCode } from '@etarkari/shared/constants';
 import { readCsrfToken } from './auth';
 
 export { DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from '@etarkari/api-client';
@@ -136,4 +138,108 @@ let sharedClient: ApiClient | null = null;
 export function getApiClient(): ApiClient {
   sharedClient ??= createConsoleApiClient();
   return sharedClient;
+}
+
+export type ApiRequestMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+const UNSAFE_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * Typed escape hatch for endpoints the generated client does not
+ * carry yet (the rider deletion-request contract landed ahead of
+ * its OpenAPI operations). Same discipline as the typed client:
+ * cookie credentials, CSRF echoed on unsafe methods,
+ * refresh-once replay via {@link sessionAwareFetch}, 15s deadline,
+ * error envelope → {@link ApiClientError} so `renderApiError`
+ * works unchanged. `path` is the full API path including
+ * `/api/v1`. Callers wrap this in a local typed function (see
+ * lib/rider-deletion.ts); once the operation is generated, delete
+ * the wrapper.
+ */
+export async function apiRequest<T>(
+  method: ApiRequestMethod,
+  path: string,
+  body?: unknown,
+  options: ConsoleApiClientOptions = {},
+): Promise<T> {
+  const platformFetch = (globalThis as { fetch?: unknown }).fetch;
+  const rawFetch: ApiFetch | undefined =
+    options.fetch ??
+    (typeof platformFetch === 'function' ? (platformFetch as ApiFetch) : undefined);
+  if (rawFetch === undefined) {
+    throw new ApiClientError({
+      status: 0,
+      code: 'INTERNAL_ERROR',
+      messageKey: 'errors.INTERNAL_ERROR',
+    });
+  }
+  const fetchImpl = sessionAwareFetch(rawFetch, () =>
+    options.sessionHooks === undefined ? sessionHooks : options.sessionHooks,
+  );
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (UNSAFE_METHODS.has(method)) {
+    const csrf = await (options.getCsrfToken ?? readCsrfToken)();
+    if (csrf) headers['X-CSRF-Token'] = csrf;
+  }
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const base = normalizeApiBaseUrl(options.baseUrl ?? apiBaseUrl()).replace(/\/+$/, '');
+  let response: Awaited<ReturnType<ApiFetch>>;
+  let text: string;
+  try {
+    response = await fetchImpl(`${base}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: options.credentials ?? 'include',
+      signal: AbortSignal.timeout(15_000),
+    });
+    text = await response.text();
+  } catch (error) {
+    throw new ApiClientError({
+      status: 0,
+      code: 'INTERNAL_ERROR',
+      messageKey: 'errors.INTERNAL_ERROR',
+      cause: error,
+    });
+  }
+  let parsed: unknown;
+  if (text !== '') {
+    try {
+      parsed = JSON.parse(text) as unknown;
+    } catch {
+      throw new ApiClientError({
+        status: response.status,
+        code: 'INTERNAL_ERROR',
+        messageKey: 'errors.INTERNAL_ERROR',
+        requestId: response.headers.get('x-request-id'),
+        body: text,
+      });
+    }
+  }
+  if (response.status < 200 || response.status >= 300) {
+    const envelope =
+      typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
+    if (
+      envelope !== null &&
+      isErrorCode(envelope.code) &&
+      typeof envelope.messageKey === 'string'
+    ) {
+      throw new ApiClientError({
+        status: response.status,
+        code: envelope.code,
+        messageKey: envelope.messageKey,
+        params: envelope.params as never,
+        requestId: typeof envelope.requestId === 'string' ? envelope.requestId : null,
+        body: parsed,
+      });
+    }
+    throw new ApiClientError({
+      status: response.status,
+      code: 'INTERNAL_ERROR',
+      messageKey: 'errors.INTERNAL_ERROR',
+      requestId: response.headers.get('x-request-id'),
+      body: parsed,
+    });
+  }
+  return parsed as T;
 }

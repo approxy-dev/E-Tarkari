@@ -38,7 +38,7 @@ export const AUDIT_ACTIONS = {
   adminCreated: 'auth.admin_created',
   /** An admin suspended or reactivated an account; actor is the admin, never null. */
   userStatusChange: 'user.status_change',
-  /** A customer deleted their own account. */
+  /** A customer deleted their own account. Riders cannot self-delete (0035). */
   userDeleteAccount: 'user.delete_account',
   /**
    * An admin anonymised an account (T7.01, ADR 0023). Actor is the
@@ -46,6 +46,40 @@ export const AUDIT_ACTIONS = {
    * counts — never the name, phone or email being erased.
    */
   userAnonymise: 'user.anonymise',
+  /**
+   * A rider asked for account deletion (0035). Riders cannot
+   * self-delete; only an admin approves. Data: the request id —
+   * never the rider's free-text reason, which may carry the
+   * personal data a later approval erases.
+   */
+  riderDeletionRequest: 'rider.deletion_request',
+  /** A rider withdrew their pending deletion request. Data: the request id. */
+  riderDeletionRequestCancel: 'rider.deletion_request_cancel',
+  /**
+   * An admin approved a rider deletion request: the rider moves
+   * to temporary-deleted (stage 1), NOT permanent erasure. The
+   * paired `rider.temporary_delete` row carries the move; this
+   * row is the request decision. Data: rider user id.
+   */
+  riderDeletionRequestApprove: 'rider.deletion_request_approve',
+  /** An admin rejected a rider deletion request. Data: rider user id, reason. */
+  riderDeletionRequestReject: 'rider.deletion_request_reject',
+  /**
+   * An admin temporary-deleted a rider (stage 1, the trash
+   * section): suspended, forced offline, sessions revoked,
+   * nothing erased, restorable. Data: reason, via
+   * (`admin`/`deletion_request`), forced-offline counts.
+   */
+  riderTemporaryDelete: 'rider.temporary_delete',
+  /** An admin restored a temporary-deleted rider. Data: reason. */
+  riderRestoreTemporaryDelete: 'rider.restore_temporary_delete',
+  /**
+   * An admin permanently deleted a temporary-deleted rider
+   * (stage 2). The erasure itself is the paired
+   * `user.anonymise` row; this is the stage decision record.
+   * Data: reason.
+   */
+  riderPermanentDelete: 'rider.permanent_delete',
   /** An upload grant was issued (T3.02). Data: purpose, content type, size — never the storage key. */
   uploadCreate: 'upload.create',
   /** Uploaded bytes were verified and the grant confirmed (T3.02). */
@@ -778,6 +812,7 @@ export const AUDIT_ENTITY_TYPES = [
   'cod_deposit',
   'commission_rule',
   'flash_deal',
+  'rider_deletion_request',
 ] as const;
 
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];

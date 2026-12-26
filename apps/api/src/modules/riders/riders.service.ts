@@ -376,6 +376,11 @@ export class RidersService {
       await this.repo.lockUser(client, caller.id);
       const current = await this.repo.findByUserId(client, caller.id, true);
       if (current === null) throw Errors.notFound('rider');
+      // Temporary-deleted (stage-1 deletion, 0035): no work
+      // until an admin restores the account. Sessions/login are
+      // already blocked (suspended); this is the server-side
+      // gate for a token minted before the trash move.
+      if (current.temporary_deleted_at != null) throw Errors.accountSuspended();
       this.requireApprovedAndLicensed(current);
       if (current.status === 'busy') throw new AppError('RIDER_BUSY');
       // Overdue COD cash (0027) blocks going online until deposited;

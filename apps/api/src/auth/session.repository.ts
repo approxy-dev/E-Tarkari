@@ -52,6 +52,8 @@ export interface AccountRow extends Row {
   role: string;
   status: string;
   deleted_at: Date | null;
+  /** Stage-1 rider deletion marker (0035); optional for test fakes. */
+  temporary_deleted_at?: Date | null;
 }
 
 /** What a new session records about where it came from. */
@@ -139,7 +141,7 @@ export class SessionRepository {
   /** The account a rotation is about to mint a session for. */
   async findAccount(client: TxClient, userId: string): Promise<AccountRow | null> {
     const { rows } = await client.query<AccountRow>(
-      `SELECT id, role, status, deleted_at FROM users WHERE id = $1`,
+      `SELECT id, role, status, deleted_at, temporary_deleted_at FROM users WHERE id = $1`,
       [userId],
     );
     return rows[0] ?? null;

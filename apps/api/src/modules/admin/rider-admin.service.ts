@@ -104,8 +104,14 @@ export class RiderAdminService {
     this.assertAdmin(caller);
     const limit = query.limit ?? 50;
     const offset = query.offset ?? 0;
+    // Temporary-deleted riders live in the trash section, not
+    // the working rider list (0035) — also keeps them out of
+    // any assignment picker built on this list.
     const where = `
-      WHERE ($1::kyc_status IS NULL OR v.kyc_status = $1)
+      WHERE NOT EXISTS (SELECT 1 FROM users tu
+                         WHERE tu.id = v.user_id
+                           AND tu.temporary_deleted_at IS NOT NULL)
+        AND ($1::kyc_status IS NULL OR v.kyc_status = $1)
         AND ($2::rider_status IS NULL OR v.rider_status = $2)
         AND ($3::boolean IS NULL OR v.cod_overdue = $3)
         AND ($4::text IS NULL OR v.full_name ILIKE '%' || $4 || '%'

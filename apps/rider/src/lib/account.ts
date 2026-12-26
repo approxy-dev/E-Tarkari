@@ -25,11 +25,9 @@ import { formatOrderDate } from './orders';
  * answers fail-loud 501 while providers are disabled, so the UI
  * renders the
  * methods disabled and this module only pins the amount rules.
- * Account deletion: the rider danger zone mirrors the customer
- * flow against `DELETE /me`, but the API currently admits only
- * the customer role there (403 for riders) — the UI renders the
- * support-contact message for that case until the API admits
- * riders (see components/account-ui.tsx).
+ * Account deletion: riders cannot self-delete (Boss policy).
+ * The account card sends a deletion REQUEST for admin review
+ * (lib/deletion-request.ts); only an admin permanently deletes.
  */
 export type Profile = ApiSchema<'ProfileResponse'>;
 export type Wallet = ApiSchema<'WalletResponse'>;

@@ -242,6 +242,22 @@ const ALLOWED_EMPTY_BODY_STATUS: Record<string, number> = {
   'GET /api/v1/admin/users': 200,
   'GET /api/v1/admin/users/{id}': 404,
   'POST /api/v1/admin/users/{id}/anonymise': 422,
+  // 0035 two-stage rider deletion. Sorted order runs DELETE
+  // before GET/POST on /me/deletion-request, so the fixture
+  // rider has no pending request yet (404), then reads null
+  // (200), then asks (201). Admin queues are valid first reads;
+  // approve on the dummy id is 404; every reason-required
+  // decision is a validation refusal on an empty body (422).
+  'DELETE /api/v1/me/deletion-request': 404,
+  'GET /api/v1/me/deletion-request': 200,
+  'POST /api/v1/me/deletion-request': 201,
+  'GET /api/v1/admin/rider-deletion-requests': 200,
+  'POST /api/v1/admin/rider-deletion-requests/{id}/approve': 404,
+  'POST /api/v1/admin/rider-deletion-requests/{id}/reject': 422,
+  'GET /api/v1/admin/temporary-deleted-riders': 200,
+  'POST /api/v1/admin/users/{id}/temporary-delete': 404,
+  'POST /api/v1/admin/users/{id}/restore-temporary-delete': 404,
+  'POST /api/v1/admin/users/{id}/permanent-delete': 404,
   // T7.02 platform settings. The list is the allowlist (200); an
   // empty PATCH body is a no-op success (200), not a 422.
   'GET /api/v1/admin/settings': 200,

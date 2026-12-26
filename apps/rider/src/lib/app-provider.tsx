@@ -115,12 +115,6 @@ interface AppState {
    * full — nothing in the app needs the digits.
    */
   applyProfile: (profile: Profile) => void;
-  /**
-   * After `DELETE /me` succeeds the server session is already
-   * revoked and device rows removed: drop the local session
-   * without a logout call (T10.05 danger zone).
-   */
-  clearSessionAfterDeletion: () => Promise<void>;
   /** Deferred push-permission state (push.ts); never prompts at login. */
   pushPromptState: PushPromptState;
   /**
@@ -449,8 +443,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [setLocale],
   );
 
-  const clearSessionAfterDeletion = useCallback(() => endSession(false), [endSession]);
-
   const requestPushPermission = useCallback(
     async (trigger: PushPromptTrigger): Promise<RegistrationOutcome> => {
       const outcome = await pushCoordinator.promptAndRegister(trigger);
@@ -484,7 +476,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       signIn,
       signOut,
       applyProfile,
-      clearSessionAfterDeletion,
       pushPromptState,
       requestPushPermission,
     }),
@@ -501,7 +492,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       signIn,
       signOut,
       applyProfile,
-      clearSessionAfterDeletion,
       pushPromptState,
       requestPushPermission,
     ],

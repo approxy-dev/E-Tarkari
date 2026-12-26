@@ -887,9 +887,23 @@ export class RiderRedesignService {
     client: TxClient,
     userId: string,
     lock = false,
-  ): Promise<{ id: string; status: string; kyc_status: string } | null> {
-    const { rows } = await client.query<{ id: string; status: string; kyc_status: string }>(
-      `SELECT id, status, kyc_status FROM riders WHERE user_id = $1 ${lock ? 'FOR UPDATE' : ''}`,
+  ): Promise<{
+    id: string;
+    status: string;
+    kyc_status: string;
+    temporary_deleted: boolean;
+  } | null> {
+    const { rows } = await client.query<{
+      id: string;
+      status: string;
+      kyc_status: string;
+      temporary_deleted: boolean;
+    }>(
+      `SELECT r.id, r.status, r.kyc_status,
+              (u.temporary_deleted_at IS NOT NULL) AS temporary_deleted
+         FROM riders r
+         JOIN users u ON u.id = r.user_id
+        WHERE r.user_id = $1 ${lock ? 'FOR UPDATE OF r' : ''}`,
       [userId],
     );
     return rows[0] ?? null;
@@ -899,9 +913,12 @@ export class RiderRedesignService {
     client: TxClient,
     userId: string,
     lock = false,
-  ): Promise<{ id: string; status: string; kyc_status: string }> {
+  ): Promise<{ id: string; status: string; kyc_status: string; temporary_deleted: boolean }> {
     const rider = await this.riderForUser(client, userId, lock);
     if (rider === null) throw Errors.notFound('rider');
+    // Temporary-deleted (0035): no package list/reserve/confirm
+    // until an admin restores the account.
+    if (rider.temporary_deleted) throw Errors.accountSuspended();
     if (rider.kyc_status !== 'approved') {
       throw new AppError('KYC_REQUIRED', { kycStatus: rider.kyc_status });
     }

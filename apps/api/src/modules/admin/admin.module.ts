@@ -23,6 +23,7 @@ import { AdminRidersService } from './admin-riders.service.js';
 import { AdminStoresController } from './admin-stores.controller.js';
 import { AdminStoresRepository } from './admin-stores.repository.js';
 import { AdminStoresService } from './admin-stores.service.js';
+import { AdminRiderDeletionController } from './admin-rider-deletion.controller.js';
 import { AdminUsersController } from './admin-users.controller.js';
 import { AdminUsersRepository } from './admin-users.repository.js';
 import { AdminUsersService } from './admin-users.service.js';
@@ -50,6 +51,7 @@ import { RiderAdminService } from './rider-admin.service.js';
   imports: [UsersModule, SessionModule, StorageModule, OwnershipModule],
   controllers: [
     AdminUsersController,
+    AdminRiderDeletionController,
     AdminStoresController,
     AdminRidersController,
     AdminDispatchController,
