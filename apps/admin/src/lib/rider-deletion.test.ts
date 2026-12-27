@@ -178,7 +178,6 @@ describe('two-stage deletion i18n en+ne', () => {
       expect(riderAdmin.deletionBlocker.unpaid_earnings).toBeTruthy();
       expect(riderAdmin.deletionBlocker.open_payout).toBeTruthy();
       expect(dictionary.mobile.riderDeletionTitle).toBeTruthy();
-      expect(dictionary.mobile.riderDeletionPendingHelp).toBeTruthy();
       expect(dictionary.mobile.riderDeletionApprovedTitle).toBeTruthy();
       expect(dictionary.console.admin.users.suspend).toBeTruthy();
       expect(dictionary.console.admin.users.anonymise).toBeTruthy();

@@ -292,3 +292,35 @@ body {
     @apply border-brand-600 bg-brand-600 text-white hover:text-white;
   }
 }
+
+/* Dark theme (Boss 2026-12-26): toggle in header/auth, system default,
+ * persisted. Token flip + utility remaps so every section follows;
+ * sidebar stays dark-green, exact logo keeps its white tile on dark. */
+html.dark {
+  color-scheme: dark;
+  --color-surface: #17251b;
+  --color-surface-muted: #0c1610;
+  --color-ink: #edf5ee;
+  --color-ink-muted: #a9bcae;
+  --color-line: #2b3f30;
+  --color-brand-50: #1b3323;
+  --color-brand-100: #23412c;
+  --color-brand-200: #2e5438;
+  --color-accent-50: #38250f;
+  --color-accent-100: #45300f;
+  --color-danger-50: #3a1717;
+  --brand-border: #2b3f30;
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.35), 0 4px 14px rgb(0 0 0 / 0.25);
+  --shadow-raised: 0 6px 24px rgb(0 0 0 / 0.45);
+}
+html.dark body { background: var(--color-surface-muted); color: var(--color-ink); }
+html.dark .bg-white { background-color: var(--color-surface); }
+html.dark .text-brand-700, html.dark .text-brand-800 { color: #8fe0a3; }
+html.dark .text-brand-900 { color: #d6f2dc; }
+html.dark .bg-brand-900 { background-color: #073f1f; }
+html.dark .text-accent-700, html.dark .console-price { color: #f0a84e; }
+html.dark .text-danger-700 { color: #fca5a5; }
+html.dark thead th { background: #1b2c20; }
+html.dark ::selection { background: #2e5438; }
+html.dark .theme-logo { background: #fff; border-radius: 16px; padding: 6px; }
+html.dark input, html.dark select, html.dark textarea { color-scheme: dark; }

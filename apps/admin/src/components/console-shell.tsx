@@ -11,6 +11,7 @@ import { sectionPath, visibleNav, type NavGroup } from '../lib/nav';
 import { riderInitials } from '../lib/rider-admin';
 import { useI18n } from './i18n-provider';
 import { LanguageSwitcher } from './language-switcher';
+import { ThemeToggle } from './theme-toggle';
 import { PendingOrdersProvider, usePendingOrders } from './pending-orders';
 import { useSession } from './session-provider';
 
@@ -547,6 +548,7 @@ function ConsoleShellInner({ children }: { children: ReactNode }) {
                     )}
                   </span>
                 ) : null}
+                <ThemeToggle />
                 <LanguageSwitcher />
                 <Link
                   href="/notifications"

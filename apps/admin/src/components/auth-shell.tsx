@@ -14,6 +14,7 @@ import type { RenderedApiError } from '../lib/errors';
 import { LEGAL_DOCUMENTS, legalUrl } from '../lib/legal-links';
 import { useI18n } from './i18n-provider';
 import { LanguageSwitcher } from './language-switcher';
+import { ThemeToggle } from './theme-toggle';
 
 /**
  * Auth page frame (Stitch login sheet, Boss 2026-12-26): cream page,
@@ -44,7 +45,8 @@ export function AuthShell({
   })).filter((link): link is { document: typeof link.document; url: string } => link.url !== null);
   return (
     <div className="flex min-h-screen flex-col bg-surface-muted">
-      <div className="flex items-center justify-end px-4 pt-4 sm:px-6">
+      <div className="flex items-center justify-end gap-2 px-4 pt-4 sm:px-6">
+        <ThemeToggle />
         <LanguageSwitcher />
       </div>
       <main className="mx-auto flex w-full max-w-[520px] flex-1 flex-col justify-center px-4 py-6 sm:px-6">
@@ -58,7 +60,7 @@ export function AuthShell({
                 width={256}
                 height={256}
                 priority
-                className="mx-auto h-[72px] w-[72px] object-contain"
+                className="theme-logo mx-auto h-[72px] w-[72px] object-contain"
               />
               <p className="mt-4">
                 <span className="console-chip">{eyebrow ?? t('console.brand.console')}</span>

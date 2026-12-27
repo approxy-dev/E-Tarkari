@@ -4,6 +4,7 @@ import { fontVariables } from '../lib/fonts';
 import { I18nProvider } from '../components/i18n-provider';
 import { SessionProvider } from '../components/session-provider';
 import { translatorFor } from '../lib/i18n';
+import { THEME_INIT_SCRIPT } from '../lib/theme';
 import './globals.css';
 
 /**
@@ -35,7 +36,11 @@ export const viewport: Viewport = { themeColor: '#0B5D2E', width: 'device-width'
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={fontVariables}>
+    <html lang="en" className={fontVariables} suppressHydrationWarning>
+      <head>
+        {/* Before paint: saved/system theme, no light flash. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-surface-muted text-ink">
         <I18nProvider>
           <SessionProvider>{children}</SessionProvider>
